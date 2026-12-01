@@ -81,7 +81,15 @@ import {
 import { monitorAudio, talkingShare, type AudioVerdict } from "@/lib/proctorAudio";
 import { storageGet, storageRemove, storageSet } from "@/lib/safe-storage";
 import { touchSubmission, writeLiveLocation } from "@/lib/liveExamsApi";
+import {
+  earliestDeadline,
+  formatEatFull,
+  splitDeadline,
+  type DeadlineParts,
+} from "@/lib/examDeadline";
+import { submitHold, type Hold } from "@/lib/submitHold";
 import { ExamClock } from "@/components/ExamClock";
+import { ExamDeadlineBar } from "@/components/ExamDeadlineBar";
 import { ExamLocationLock, ExamLocationPill } from "@/components/ExamLocationLock";
 import { ExamPresenceBar } from "@/components/ExamPresenceBar";
 import {
@@ -110,6 +118,18 @@ function ExamPage() {
   const [student, setStudent] = useState<any>(null);
   const [answers, setAnswers] = useState<Record<string, any>>({});
   const [timeLeft, setTimeLeft] = useState<number>(0);
+  // The two limits on a paper, kept apart because they answer different
+  // questions. `durationLeft` is how long the student has been given;
+  // `windowLeft` is when the exam shuts for everyone. The paper ends at whichever
+  // comes first, but the student is shown both: "42 minutes of your hour left,
+  // and the hall closes at 16:30" is a different instruction from "42 minutes".
+  const [durationLeft, setDurationLeft] = useState<DeadlineParts | null>(null);
+  const [windowLeft, setWindowLeft] = useState<DeadlineParts | null>(null);
+  const [windowEndsAt, setWindowEndsAt] = useState<string | null>(null);
+  // The absolute moment the student's own time runs out, so the panel can print
+  // a date and a clock time rather than only a countdown. Fixed at start, so it
+  // does not drift with the ticks.
+  const [durationEndsAt, setDurationEndsAt] = useState<string | null>(null);
   const [gps, setGps] = useState<{ lat?: number; lng?: number }>({});
   const [area, setArea] = useState<{
     lat: number | null;
@@ -143,6 +163,7 @@ function ExamPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [autoSubmitIn, setAutoSubmitIn] = useState<number | null>(null);
   const gradingRef = useRef<ReturnType<typeof gradeAll> | null>(null);
+  const pendingTimeUpSubmit = useRef(false);
   // Two separate agreements, because they say different things. `ackOwn` is the
   // one that always matters: the student is confirming the work is theirs, which
   // is the whole point of a proctored paper. `ackUnanswered` only appears when
@@ -222,6 +243,10 @@ function ExamPage() {
       }
       setExam(e);
       setTimeLeft(e.duration_minutes * 60);
+      // The hall's closing time, if the paper has one. A paper published without
+      // a window keeps its duration as the only limit, which is how every paper
+      // behaved before this existed.
+      setWindowEndsAt(typeof e.end_time === "string" && e.end_time ? e.end_time : null);
 
       // Eneo la chuo: kituo kimoja, umbali wa mtihani. Safu za eneo la mtihani
       // huenda hazipo bado kwenye hifadhidata, kwa hivyo zikikataliwa tunarudi kwenye
@@ -806,6 +831,9 @@ function ExamPage() {
       }
     }
     startedAtRef.current = new Date();
+    setDurationEndsAt(
+      new Date(startedAtRef.current.getTime() + exam.duration_minutes * 60_000).toISOString(),
+    );
 
     // Create the row now, not at submit. The teacher's live panel reads
     // "started but not submitted", so without this the student stays invisible
@@ -844,21 +872,35 @@ function ExamPage() {
 
   useEffect(() => {
     if (!started) return;
-    // The clock reads a deadline rather than counting ticks: a background tab
+    // The clock reads deadlines rather than counting ticks: a background tab
     // throttles timers to about once a minute, so a decremented counter would
     // hand back minutes the student no longer has.
-    const deadline = startedAtRef.current.getTime() + exam.duration_minutes * 60_000;
-    const tick = () =>
+    const durationEnd = startedAtRef.current.getTime() + exam.duration_minutes * 60_000;
+    const windowEnd = windowEndsAt ? new Date(windowEndsAt).getTime() : null;
+    // The paper ends at whichever limit arrives first. A student with an hour of
+    // paper left but ten minutes of hall left has ten minutes, and the clock must
+    // say so rather than counting down an hour that will never be used.
+    const deadline = earliestDeadline(
+      durationEnd,
+      windowEnd !== null && Number.isFinite(windowEnd) ? windowEnd : null,
+    );
+    const tick = () => {
+      const now = Date.now();
+      setDurationLeft(splitDeadline(durationEnd - now));
+      if (windowEnd !== null && Number.isFinite(windowEnd)) {
+        setWindowLeft(splitDeadline(windowEnd - now));
+      }
       setTimeLeft((prev) => {
-        const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+        const left = deadline === null ? 0 : Math.max(0, Math.ceil((deadline - now) / 1000));
         if (left === 0 && prev > 0) doSubmit();
         return left;
       });
+    };
     tick();
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started]);
+  }, [started, windowEndsAt]);
 
   const setAns = (qid: string, v: any) => setAnswers((a) => ({ ...a, [qid]: v }));
 
@@ -1011,8 +1053,42 @@ function ExamPage() {
     };
   };
 
+  // Recomputed every render from the live verdicts, so the moment the room goes
+  // quiet the button comes back without anyone pressing anything.
+  const hold = submitHold({
+    faceVerdict,
+    audioVerdict,
+    audioRequired: !!exam?.require_audio,
+  });
+
+  // A send that was blocked by the hold at time-up fires as soon as the room is
+  // clear. Only that case retries: a send that failed on the network must not
+  // loop, so it goes back to the student with a message instead.
+  useEffect(() => {
+    if (!pendingTimeUpSubmit.current) return;
+    if (hold || submitting) return;
+    pendingTimeUpSubmit.current = false;
+    void doSubmit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hold, submitting]);
+
   const doSubmit = async () => {
     if (submitting) return;
+    // Refuse to send with someone else in frame or talking beside the student.
+    // Checked here as well as on the button because the countdown calls this
+    // directly, and a countdown that fires through the hold would defeat it.
+    if (hold) {
+      setAutoSubmitIn(null);
+      gradingRef.current = null;
+      // Time up with a full frame is the one case where waiting would hand the
+      // student free minutes, so the send is remembered and fired the moment the
+      // room clears. Without this the clock would hit zero, refuse, and the paper
+      // would sit unsent forever — the student would keep an open paper with no
+      // countdown running against them.
+      if (timeLeft === 0) pendingTimeUpSubmit.current = true;
+      toast.error(hold.title);
+      return;
+    }
     setSubmitting(true);
     if (exam.require_signature && (!sigRef.current || sigRef.current.isEmpty())) {
       toast.error("Lazima usaini kabla ya kutuma");
@@ -1315,8 +1391,19 @@ function ExamPage() {
       )}
       <div className="sticky top-0 z-50 bg-primary text-primary-foreground px-4 py-2 flex justify-between items-center shadow">
         <span className="font-bold truncate">{exam.title}</span>
-        <ExamClock seconds={timeLeft} />
+        <div className="flex items-center gap-2">
+          <ExamClock seconds={timeLeft} />
+        </div>
       </div>
+
+      {started && (
+        <ExamDeadlineBar
+          durationLeft={durationLeft}
+          durationEndsAt={durationEndsAt}
+          windowLeft={windowLeft}
+          windowEndsAt={windowEndsAt}
+        />
+      )}
       {camOk && (
         <div className="fixed bottom-4 right-4 z-50 space-y-1">
           <video
@@ -1427,7 +1514,7 @@ function ExamPage() {
             fix: another person in the frame, or a lens that is off. A warning is
             better than a silent log entry, because the student cannot correct
             what nobody told them about. */}
-        {started && (camVerdict === "off" || faceVerdict === "multiple") && (
+        {started && (camVerdict === "off" || faceVerdict === "multiple" || hold) && (
           <div
             role="alert"
             className="flex items-start gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
@@ -1435,14 +1522,18 @@ function ExamPage() {
             <Camera className="mt-0.5 h-4 w-4 shrink-0" />
             <div>
               <p className="font-bold">
-                {camVerdict === "off"
-                  ? "Kamera yako imezimwa"
-                  : "Kuna watu zaidi ya mmoja kwenye kamera"}
+                {hold
+                  ? hold.title
+                  : camVerdict === "off"
+                    ? "Kamera yako imezimwa"
+                    : "Kuna watu zaidi ya mmoja kwenye kamera"}
               </p>
               <p className="mt-0.5 text-xs font-medium opacity-90">
-                {camVerdict === "off"
-                  ? "Washa kamera tena. Mtihani unaendelea, lakini mwalimu ataona kuwa kamera ilizimwa."
-                  : "Kaa peke yako mbele ya kamera. Mwalimu anaona idadi ya watu kwenye picha."}
+                {hold
+                  ? hold.detail
+                  : camVerdict === "off"
+                    ? "Washa kamera tena. Mtihani unaendelea, lakini mwalimu ataona kuwa kamera ilizimwa."
+                    : "Kaa peke yako mbele ya kamera. Mwalimu anaona idadi ya watu kwenye picha."}
               </p>
             </div>
           </div>
@@ -1644,6 +1735,21 @@ function ExamPage() {
           </div>
         )}
 
+        {hold && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            <p className="flex items-center gap-2 font-bold">
+              <Users className="h-4 w-4 shrink-0" /> {hold.title}
+            </p>
+            <p className="mt-1 text-xs font-medium opacity-90">{hold.detail}</p>
+            <p className="mt-1.5 text-xs font-semibold">
+              Kitufe cha kutuma kitafunguka mara tatizo linapotulia.
+            </p>
+          </div>
+        )}
+
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button
             type="button"
@@ -1656,10 +1762,11 @@ function ExamPage() {
           </Button>
           <Button
             onClick={() => {
+              setAckOwn(false);
               setAckUnanswered(false);
               setConfirmOpen(true);
             }}
-            disabled={submitting}
+            disabled={submitting || !!hold}
             size="lg"
             className="group relative flex-1 overflow-hidden rounded-xl bg-gradient-to-br from-primary via-primary to-primary/85 font-bold shadow-[0_1px_2px_-1px_rgb(var(--shadow-brand)/0.4),0_14px_32px_-16px_rgb(var(--shadow-brand)/0.65)] transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:shadow-[0_2px_4px_-1px_rgb(var(--shadow-brand)/0.45),0_20px_40px_-18px_rgb(var(--shadow-brand)/0.7)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
           >
