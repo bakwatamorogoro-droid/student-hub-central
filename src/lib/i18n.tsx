@@ -1095,10 +1095,27 @@ const dict: Record<string, { sw: string; en: string }> = {
   exams_refresh: { sw: "Sasisha", en: "Refresh" },
   exams_available_now: { sw: "Inapatikana sasa", en: "Available now" },
   exams_not_started: { sw: "Bado haijaanza", en: "Not started yet" },
-  exams_ended: { sw: "Muda umeisha", en: "Time is up" },
   exams_minutes: { sw: "dakika {n}", en: "{n} min" },
   exams_start_cta: { sw: "Anza mtihani", en: "Start exam" },
   exams_start_needs_identity: { sw: "Thibitisha kwanza", en: "Confirm first" },
+
+  // --- the exam card -------------------------------------------------------
+  exams_opens_in: { sw: "Inafunguka baada ya", en: "Opens in" },
+  exams_time_left: { sw: "Muda uliobaki", en: "Time left" },
+  exams_phase_duration: { sw: "Muda wa mtihani", en: "Exam length" },
+  exams_starts_at: { sw: "Huanza", en: "Starts" },
+  exams_ends_at: { sw: "Huisha", en: "Ends" },
+  exams_any_time: { sw: "Wakati wowote", en: "Any time" },
+  exams_closed: { sw: "Imefungwa", en: "Closed" },
+  exams_hours: { sw: "saa {n}", en: "{n}h" },
+  exams_mins: { sw: "dakika {n}", en: "{n}m" },
+  exams_secs: { sw: "sekunde {n}", en: "{n}s" },
+  exams_hours_mins: { sw: "saa {h} dakika {m}", en: "{h}h {m}m" },
+  exams_progress_label: { sw: "Muda uliotumika", en: "Time elapsed" },
+  exams_not_open_note: {
+    sw: "Hutaweza kuanza mtihani huu bado.",
+    en: "You cannot start this exam yet.",
+  },
 
   // --- the welcome intro ---------------------------------------------------
   welcome_again: { sw: "Karibu tena", en: "Welcome again" },
