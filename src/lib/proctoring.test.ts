@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { assessGpsSamples, frameStats, gpsFlagLabel, judgeFrame, type GpsSample } from "./proctoring.ts";
+import {
+  assessGpsSamples,
+  frameStats,
+  gpsFlagLabel,
+  isStreamDead,
+  judgeFrame,
+  type GpsSample,
+} from "./proctoring.ts";
 
 /** A flat RGBA buffer of one colour, which is what a covered lens produces. */
 function solid(r: number, g: number, b: number, pixels = 64): Uint8ClampedArray {
@@ -118,4 +125,54 @@ test("gpsFlagLabel names every flag", () => {
   for (const f of ["implausibly_accurate", "identical_fixes", "stale", "too_vague"] as const) {
     assert.ok(gpsFlagLabel(f).length > 0);
   }
+});
+
+test("isStreamDead is true when the camera track has ended", () => {
+  assert.equal(
+    isStreamDead({ getVideoTracks: () => [{ readyState: "ended", enabled: true }] }),
+    true,
+  );
+});
+
+test("isStreamDead is true when the student switched the track off", () => {
+  assert.equal(
+    isStreamDead({ getVideoTracks: () => [{ readyState: "live", enabled: false }] }),
+    true,
+  );
+});
+
+test("isStreamDead is true when the stream carries no video track at all", () => {
+  assert.equal(isStreamDead({ getVideoTracks: () => [] }), true);
+});
+
+test("isStreamDead is false while a live track keeps running", () => {
+  assert.equal(
+    isStreamDead({ getVideoTracks: () => [{ readyState: "live", enabled: true }] }),
+    false,
+  );
+});
+
+test("a fresh coarse fix beside an old precise one is not stale", () => {
+  // Staleness belongs to the newest reading. Reading it off the most accurate
+  // sample refused a phone whose latest fix was a second old, just because an
+  // older chip fix happened to be sharper.
+  const now = Date.now();
+  const a = assessGpsSamples(
+    [sample(-6.8, 37.6, 5, now - 120000), sample(-6.8, 37.6, 900, now - 1000)],
+    now,
+  );
+  assert.ok(a);
+  assert.ok(!a.flags.includes("stale"));
+  assert.equal(a.usable, true);
+});
+
+test("a window of only old fixes is still stale", () => {
+  const now = Date.now();
+  const a = assessGpsSamples(
+    [sample(-6.8, 37.6, 5, now - 120000), sample(-6.8, 37.6, 8, now - 90000)],
+    now,
+  );
+  assert.ok(a);
+  assert.ok(a.flags.includes("stale"));
+  assert.equal(a.usable, false);
 });

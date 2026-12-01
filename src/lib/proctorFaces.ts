@@ -22,6 +22,8 @@
  * facing the screen. It is a coarse signal and is reported as such.
  */
 
+import { isStreamDead } from "./proctoring.ts";
+
 /** The subset of `FaceDetector`'s result this file uses. */
 export type DetectedFace = {
   boundingBox: { x: number; y: number; width: number; height: number };
@@ -51,7 +53,10 @@ const CENTRE_TOLERANCE = 0.28;
  * student leaning out of shot is about to become "absent" and the teacher should
  * see that coming rather than lose the signal.
  */
-export function judgeFaces(faces: DetectedFace[], frame: { width: number; height: number }): FaceVerdict {
+export function judgeFaces(
+  faces: DetectedFace[],
+  frame: { width: number; height: number },
+): FaceVerdict {
   if (faces.length === 0) return "absent";
   if (faces.length > 1) return "multiple";
   if (frame.width <= 0 || frame.height <= 0) return "ok";
@@ -116,6 +121,12 @@ export function monitorFaces(
   let run: FaceVerdict[] = [];
 
   const timer = setInterval(() => {
+    // A dead track stops producing frames, and the last verdict would otherwise
+    // stand forever: "Uso mmoja unaonekana" on a camera that is switched off.
+    if (isStreamDead(stream)) {
+      onVerdict("absent", 0);
+      return;
+    }
     if (video.readyState < 2 || !video.videoWidth) return;
     void detector
       .detect(video)
@@ -125,7 +136,8 @@ export function monitorFaces(
         if (run.length > window) run = run.slice(-window);
         // Report only once the window has filled and every reading agrees, so a
         // head-turn or someone walking behind the chair is not an incident.
-        if (run.length >= window && run.every((v) => v === verdict)) onVerdict(verdict, faces.length);
+        if (run.length >= window && run.every((v) => v === verdict))
+          onVerdict(verdict, faces.length);
       })
       .catch(() => {
         /* a frame the detector could not read; try again next tick */
