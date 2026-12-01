@@ -4,6 +4,7 @@ import { Outlet, Link, createRootRouteWithContext, useRouter } from "@tanstack/r
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import { LockGate } from "@/components/LockGate";
 import { PageLoader } from "@/components/PageLoader";
+import { WelcomeAgain } from "@/components/WelcomeAgain";
 
 function NotFoundComponent() {
   return (
@@ -77,6 +78,9 @@ function RootComponent() {
         <Outlet />
         <SiteFooter />
       </LockGate>
+      {/* Above the loader: on a cold visit both would otherwise fight for the
+          same moment, and the greeting is the one the visitor should see. */}
+      <WelcomeAgain />
       <PageLoader />
     </I18nProvider>
   );

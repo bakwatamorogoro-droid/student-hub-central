@@ -1058,6 +1058,57 @@ const dict: Record<string, { sw: string; en: string }> = {
   gh_due_today: { sw: "Mwisho ni leo", en: "Due today" },
   gh_due_left: { sw: "Siku {n} zimebaki", en: "{n} days left" },
   gh_due_past: { sw: "Siku {n} zimepita", en: "{n} days ago" },
+
+  // --- exam list states ----------------------------------------------------
+  // "Not loaded yet" and "loaded, and there are none" are different sentences.
+  // Using the second one while the first is true is what made a healthy page
+  // announce that no exam had been scheduled.
+  exams_loading_title: { sw: "Tunaandaa mitihani yako", en: "Preparing your exams" },
+  exams_loading_sub: {
+    sw: "Tunachukua orodha ya mitihani iliyochapishwa…",
+    en: "Fetching the published exam list…",
+  },
+  exams_empty_title: { sw: "Hakuna mtihani uliopangwa", en: "No exams scheduled yet" },
+  exams_empty_sub: {
+    sw: "Mwalimu hajachapisha mtihani wowote kwa sasa. Ukichapishwa, utaonekana hapa papo hapo.",
+    en: "The teacher has not published an exam yet. When one is published it appears here straight away.",
+  },
+  exams_empty_filter_title: { sw: "Hakuna mtihani wa aina hii", en: "No exam of this kind" },
+  exams_empty_filter_sub: {
+    sw: "Kuna mitihani mingine iliyopangwa — badilisha kichujio kuiona.",
+    en: "Other exams are scheduled — change the filter to see them.",
+  },
+  exams_empty_filter_cta: { sw: "Onyesha yote", en: "Show all" },
+  exams_failed_title: { sw: "Orodha haikufika", en: "The list did not arrive" },
+  exams_failed_sub: {
+    sw: "Mtandao ulikatika wakati wa kuleta mitihani. Jaribu tena — kazi yako haijaguswa.",
+    en: "The connection dropped while loading exams. Try again — your work is untouched.",
+  },
+  exams_failed_cta: { sw: "Jaribu tena", en: "Try again" },
+  exams_needs_identity_title: { sw: "Thibitisha jina lako", en: "Confirm who you are" },
+  exams_needs_identity_sub: {
+    sw: "Ingiza Reg Namba juu ili kuona mitihani iliyopangwa kwa ajili yako.",
+    en: "Enter your Reg Namba above to see the exams scheduled for you.",
+  },
+  exams_count_one: { sw: "mtihani 1 unapatikana", en: "1 exam available" },
+  exams_count_many: { sw: "mitihani {n} inapatikana", en: "{n} exams available" },
+  exams_refresh: { sw: "Sasisha", en: "Refresh" },
+  exams_available_now: { sw: "Inapatikana sasa", en: "Available now" },
+  exams_not_started: { sw: "Bado haijaanza", en: "Not started yet" },
+  exams_ended: { sw: "Muda umeisha", en: "Time is up" },
+  exams_minutes: { sw: "dakika {n}", en: "{n} min" },
+  exams_start_cta: { sw: "Anza mtihani", en: "Start exam" },
+  exams_start_needs_identity: { sw: "Thibitisha kwanza", en: "Confirm first" },
+
+  // --- the welcome intro ---------------------------------------------------
+  welcome_again: { sw: "Karibu tena", en: "Welcome again" },
+  welcome_system: { sw: "Islamic Studies Test Online", en: "Islamic Studies Test Online" },
+  welcome_tagline: {
+    sw: "Mitihani kwa haki, kwa urahisi, kwa kasi ya teknolojia.",
+    en: "Exams that are fair, simple, and as fast as the technology.",
+  },
+  welcome_enter: { sw: "Ingia", en: "Enter" },
+  welcome_skip: { sw: "Ruka", en: "Skip" },
 };
 
 const Ctx = createContext<{

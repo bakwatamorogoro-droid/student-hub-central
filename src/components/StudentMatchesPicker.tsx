@@ -12,6 +12,8 @@ export type Student = {
   student_group?: string;
   gender?: string | null;
   phone?: string | null;
+  course?: string | null;
+  academic_year?: string | null;
 };
 
 /**
@@ -83,11 +85,7 @@ export function StudentMatchesPicker({
                 {s.student_group ? ` • ${s.student_group}` : ""}
               </div>
             </div>
-            <Button
-              size="sm"
-              onClick={() => onConfirm(s)}
-              className="shrink-0 h-8 text-xs gap-1"
-            >
+            <Button size="sm" onClick={() => onConfirm(s)} className="shrink-0 h-8 text-xs gap-1">
               <CheckCircle2 className="h-3.5 w-3.5" /> Ni mimi
             </Button>
           </div>

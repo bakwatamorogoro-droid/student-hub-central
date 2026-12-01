@@ -594,6 +594,111 @@
   }
 }
 
+/*
+ * The welcome curtain.
+ *
+ * Every part is a `transform` or an `opacity`, so the whole intro runs on the
+ * compositor and cannot stutter on the mid-range Androids most students use.
+ * The wordmark rises letter-group by letter-group rather than as one block: a
+ * single fade of a whole sentence is over before the eye lands on it, while a
+ * short cascade gives the eye something to follow and reads as deliberate.
+ */
+@keyframes welcome-veil {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes welcome-veil-out {
+  from {
+    opacity: 1;
+    backdrop-filter: blur(18px);
+  }
+  to {
+    opacity: 0;
+    backdrop-filter: blur(0px);
+  }
+}
+
+@keyframes welcome-rise {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.96);
+    filter: blur(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes welcome-settle {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* The mark draws itself: a ring closing, then a tick inside it. */
+@keyframes welcome-ring-draw {
+  from {
+    stroke-dashoffset: var(--dash);
+    opacity: 0;
+  }
+  to {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes welcome-halo {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.55;
+  }
+  70% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+/* A slow drift behind the whole curtain, so the black is never quite static. */
+@keyframes welcome-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -3%, 0) scale(1.08);
+  }
+}
+
+@keyframes welcome-sweep {
+  from {
+    transform: translateX(-60%) skewX(-12deg);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.55;
+  }
+  to {
+    transform: translateX(160%) skewX(-12deg);
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
