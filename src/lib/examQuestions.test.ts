@@ -3,7 +3,9 @@ import test from "node:test";
 
 import {
   answerRatio,
+  formatAnswerForPaper,
   isAutoGraded,
+  QUESTION_TYPE_LABELS,
   QUESTION_TYPES,
   readOptions,
   readOrder,
@@ -113,4 +115,48 @@ test("QUESTION_TYPES lists every type the answer field renders", () => {
     "ordering",
     "short_answer",
   ]);
+});
+
+test("the paper's type labels are English", () => {
+  assert.equal(QUESTION_TYPE_LABELS.true_false, "True / False");
+  assert.equal(QUESTION_TYPE_LABELS.multiple_choice, "Multiple choice");
+  assert.equal(QUESTION_TYPE_LABELS.multi_select, "Select all that apply");
+  assert.equal(QUESTION_TYPE_LABELS.matching, "Matching");
+  assert.equal(QUESTION_TYPE_LABELS.ordering, "Ordering");
+  assert.equal(QUESTION_TYPE_LABELS.short_answer, "Written answer (AI)");
+});
+
+test("no type label is left in Kiswahili", () => {
+  for (const label of Object.values(QUESTION_TYPE_LABELS)) {
+    assert.doesNotMatch(label, /Chagua|Unganisha|Panga|Jibu|Kweli|Sikweli/);
+  }
+});
+
+test("a true/false answer reads as True or False, not as the stored flag", () => {
+  assert.equal(formatAnswerForPaper("true_false", "true"), "True");
+  assert.equal(formatAnswerForPaper("true_false", "false"), "False");
+});
+
+test("a multi-select answer is a readable list", () => {
+  assert.equal(formatAnswerForPaper("multi_select", ["Iman", "Salat"]), "Iman, Salat");
+});
+
+test("a matching answer is written as pairs, not as JSON", () => {
+  assert.equal(
+    formatAnswerForPaper("matching", { Shahada: "Declaration of faith", Salat: "Prayer" }),
+    "Shahada → Declaration of faith; Salat → Prayer",
+  );
+});
+
+test("an ordering answer is numbered", () => {
+  assert.equal(
+    formatAnswerForPaper("ordering", ["Wudu", "Takbir", "Ruku"]),
+    "1. Wudu  2. Takbir  3. Ruku",
+  );
+});
+
+test("an empty answer formats to nothing so the caller can say 'no answer'", () => {
+  assert.equal(formatAnswerForPaper("short_answer", ""), "");
+  assert.equal(formatAnswerForPaper("multiple_choice", null), "");
+  assert.equal(formatAnswerForPaper("matching", {}), "");
 });

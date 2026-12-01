@@ -57,7 +57,7 @@ import {
   type LocationGate,
 } from "@/lib/examFence";
 import { ExamAnswerField } from "@/components/ExamAnswerField";
-import { answerRatio, isAutoGraded } from "@/lib/examQuestions";
+import { answerRatio, formatAnswerForPaper, isAutoGraded } from "@/lib/examQuestions";
 import { retryRowsWithoutMissingColumns } from "@/lib/schema-retry";
 import {
   assessGpsSamples,
@@ -1678,7 +1678,8 @@ function ExamPage() {
           <Card key={q.id} id={`q-${q.id}`} className="scroll-mt-32">
             <CardHeader>
               <CardTitle className="text-base">
-                {isAssignment ? "Swali la Assignment" : `Swali ${i + 1}`} ({q.points} alama)
+                {isAssignment ? "Assignment question" : `Question ${i + 1}`}
+                {` (${q.points} ${q.points === 1 ? "mark" : "marks"})`}
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -1689,7 +1690,7 @@ function ExamPage() {
                 <RichTextEditor
                   value={answers[q.id] || ""}
                   onChange={(html) => setAns(q.id, html)}
-                  placeholder="Andika kazi yako ya assignment hapa kwa undani…"
+                  placeholder="Write your assignment here in detail…"
                   minHeight={400}
                 />
               ) : (
@@ -1982,7 +1983,8 @@ function ExamPage() {
                 return (
                   <div key={q.id} className="rounded-lg border p-3 bg-muted/20">
                     <div className="text-[11px] font-bold text-primary mb-1">
-                      {isAssignment ? "Assignment" : `Swali ${i + 1}`} • {q.points} alama
+                      {isAssignment ? "Assignment" : `Question ${i + 1}`}
+                      {` • ${q.points} ${q.points === 1 ? "mark" : "marks"}`}
                     </div>
                     <div className="text-sm font-semibold mb-2">{q.body}</div>
                     <div className="text-sm bg-card rounded p-2 border-l-4 border-primary prose prose-sm dark:prose-invert max-w-none">
@@ -1990,12 +1992,12 @@ function ExamPage() {
                         a ? (
                           <div dangerouslySetInnerHTML={{ __html: a }} />
                         ) : (
-                          <em className="text-muted-foreground">(hakuna jibu)</em>
+                          <em className="text-muted-foreground">(no answer)</em>
                         )
-                      ) : a != null ? (
-                        <span>{String(typeof a === "object" ? JSON.stringify(a) : a)}</span>
+                      ) : a != null && formatAnswerForPaper(q.question_type, a) ? (
+                        <span>{formatAnswerForPaper(q.question_type, a)}</span>
                       ) : (
-                        <em className="text-muted-foreground">(hakuna jibu)</em>
+                        <em className="text-muted-foreground">(no answer)</em>
                       )}
                     </div>
                   </div>

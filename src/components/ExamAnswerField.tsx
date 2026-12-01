@@ -44,8 +44,8 @@ export function ExamAnswerField({ question: q, value, onChange, isAssignment }: 
           onValueChange={onChange}
           className="gap-2"
         >
-          <ChoiceRow id={`${q.id}-t`} value="true" label="Kweli" tone="emerald" />
-          <ChoiceRow id={`${q.id}-f`} value="false" label="Sikweli" tone="rose" />
+          <ChoiceRow id={`${q.id}-t`} value="true" label="True" tone="emerald" />
+          <ChoiceRow id={`${q.id}-f`} value="false" label="False" tone="rose" />
         </RadioGroup>
       );
 
@@ -78,14 +78,17 @@ export function ExamAnswerField({ question: q, value, onChange, isAssignment }: 
       return (
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">
-            Chagua zote zinazofaa (inaweza kuwa zaidi ya moja).
+            Select all that apply (more than one may be correct).
           </p>
           {opts.map((opt, i) => (
             <label
               key={i}
               className="flex cursor-pointer items-center gap-3 rounded-xl border border-border/70 bg-card/60 p-3 transition hover:border-primary/50 hover:bg-primary/5"
             >
-              <Checkbox checked={chosen.includes(opt)} onCheckedChange={(v) => toggle(opt, v === true)} />
+              <Checkbox
+                checked={chosen.includes(opt)}
+                onCheckedChange={(v) => toggle(opt, v === true)}
+              />
               <span className="text-sm font-medium">{opt}</span>
             </label>
           ))}
@@ -104,7 +107,7 @@ export function ExamAnswerField({ question: q, value, onChange, isAssignment }: 
       return (
         <div className="space-y-2">
           <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <Link2 className="h-3 w-3" /> Unganisha kila neno la kushoto na maelezo sahihi.
+            <Link2 className="h-3 w-3" /> Match each item on the left with its description.
           </p>
           {pairs.map(([left]) => (
             <div
@@ -112,9 +115,12 @@ export function ExamAnswerField({ question: q, value, onChange, isAssignment }: 
               className="grid grid-cols-1 items-center gap-2 rounded-xl border border-border/70 bg-card/60 p-3 sm:grid-cols-2"
             >
               <span className="text-sm font-semibold">{left}</span>
-              <Select value={given[left] || ""} onValueChange={(v) => onChange({ ...given, [left]: v })}>
+              <Select
+                value={given[left] || ""}
+                onValueChange={(v) => onChange({ ...given, [left]: v })}
+              >
                 <SelectTrigger>
-                  <SelectValue placeholder="Chagua jibu…" />
+                  <SelectValue placeholder="Choose an answer…" />
                 </SelectTrigger>
                 <SelectContent>
                   {rights.map((r) => (
@@ -146,7 +152,7 @@ export function ExamAnswerField({ question: q, value, onChange, isAssignment }: 
       return (
         <div className="space-y-2">
           <p className="flex items-center gap-1 text-xs text-muted-foreground">
-            <ListOrdered className="h-3 w-3" /> Panga kwa mpangilio sahihi, juu hadi chini.
+            <ListOrdered className="h-3 w-3" /> Arrange in the correct order, top to bottom.
           </p>
           {current.map((item, i) => (
             <div
@@ -164,7 +170,7 @@ export function ExamAnswerField({ question: q, value, onChange, isAssignment }: 
                 className="h-7 w-7"
                 onClick={() => move(i, i - 1)}
                 disabled={i === 0}
-                aria-label="Pandisha"
+                aria-label="Move up"
               >
                 <ArrowUp className="h-3.5 w-3.5" />
               </Button>
@@ -175,7 +181,7 @@ export function ExamAnswerField({ question: q, value, onChange, isAssignment }: 
                 className="h-7 w-7"
                 onClick={() => move(i, i + 1)}
                 disabled={i === current.length - 1}
-                aria-label="Shusha"
+                aria-label="Move down"
               >
                 <ArrowDown className="h-3.5 w-3.5" />
               </Button>
@@ -195,7 +201,7 @@ export function ExamAnswerField({ question: q, value, onChange, isAssignment }: 
             toast.error("Paste hairuhusiwi");
           }}
           onCopy={(e) => e.preventDefault()}
-          placeholder={isAssignment ? "Andika jibu lako kwa undani…" : "Andika jibu lako…"}
+          placeholder={isAssignment ? "Write your answer in detail…" : "Write your answer…"}
           className={isAssignment ? "min-h-[200px]" : "min-h-[120px]"}
           style={{ userSelect: "text" }}
         />
@@ -206,7 +212,7 @@ export function ExamAnswerField({ question: q, value, onChange, isAssignment }: 
         <Input
           value={typeof value === "string" ? value : ""}
           onChange={(e) => onChange(e.target.value)}
-          placeholder="Jibu…"
+          placeholder="Your answer…"
         />
       );
   }

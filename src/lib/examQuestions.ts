@@ -140,24 +140,68 @@ export function isAutoGraded(type: string): boolean {
   return ["true_false", "multiple_choice", "multi_select", "matching", "ordering"].includes(type);
 }
 
-/** The label a teacher sees for a type. */
+/**
+ * The label a teacher sees for a type.
+ *
+ * The question paper is written in English, because that is the language the
+ * subject is examined in — a student reading "Chagua moja" above four English
+ * options is being asked to translate the instruction before answering. The
+ * chrome around the paper stays Kiswahili: the student is told what to do in the
+ * language they think in, and the paper itself is English.
+ */
 export const QUESTION_TYPE_LABELS: Record<string, string> = {
-  true_false: "Kweli / Sikweli",
-  multiple_choice: "Chagua moja",
-  multi_select: "Chagua zote zinazofaa",
-  matching: "Unganisha (match)",
-  ordering: "Panga mpangilio",
-  short_answer: "Jibu la maandishi (AI)",
+  true_false: "True / False",
+  multiple_choice: "Multiple choice",
+  multi_select: "Select all that apply",
+  matching: "Matching",
+  ordering: "Ordering",
+  short_answer: "Written answer (AI)",
 };
 
 export const QUESTION_TYPES = Object.keys(QUESTION_TYPE_LABELS);
 
 /** A one-line hint under each type in the builder. */
 export const QUESTION_TYPE_HINTS: Record<string, string> = {
-  true_false: "Mwanafunzi huchagua Kweli au Sikweli.",
-  multiple_choice: "Chaguzi kadhaa, jibu moja sahihi.",
-  multi_select: "Chaguzi kadhaa, majibu zaidi ya moja yanawezekana.",
-  matching: "Orodha ya kushoto inaunganishwa na maelezo upande wa kulia.",
-  ordering: "Vipengele vinapangwa kwa mpangilio sahihi.",
-  short_answer: "Jibu la maandishi — AI hulinganisha maana na jibu la mwalimu.",
+  true_false: "The student picks True or False.",
+  multiple_choice: "Several options, one correct answer.",
+  multi_select: "Several options, more than one may be correct.",
+  matching: "Each item on the left is paired with a description on the right.",
+  ordering: "Items are arranged in the correct order.",
+  short_answer: "Written answer — the AI compares meaning with the teacher's answer.",
 };
+
+/**
+ * A stored answer written the way the paper writes it.
+ *
+ * Answers are stored in their machine shape — `"true"`, an object of pairs, an
+ * array of items — which is right for marking and unreadable on a review screen.
+ * A student who picked True was shown "true", and a matching answer was shown as
+ * a JSON blob. This turns each stored shape back into the words the student
+ * actually saw.
+ *
+ * The paper is English, so `true`/`false` come back as True/False rather than
+ * Kweli/Sikweli, even though the surrounding page is Kiswahili.
+ */
+export function formatAnswerForPaper(type: string, value: unknown): string {
+  if (value == null || value === "") return "";
+  switch (type) {
+    case "true_false":
+      return String(value) === "true"
+        ? "True"
+        : String(value) === "false"
+          ? "False"
+          : String(value);
+    case "multi_select":
+      return Array.isArray(value) ? (value as string[]).join(", ") : String(value);
+    case "matching": {
+      const pairs = Object.entries(value as Record<string, string>).filter(([, v]) => v);
+      return pairs.map(([k, v]) => `${k} → ${v}`).join("; ");
+    }
+    case "ordering":
+      return Array.isArray(value)
+        ? (value as string[]).map((v, i) => `${i + 1}. ${v}`).join("  ")
+        : String(value);
+    default:
+      return String(value);
+  }
+}

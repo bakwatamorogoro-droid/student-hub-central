@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { gradeShortAnswer } from "@/lib/grading.functions";
 import { buildReferenceAnswer } from "@/lib/referenceAnswer";
+import { formatAnswerForPaper } from "@/lib/examQuestions";
 import { quranUrl } from "@/lib/quranApi";
 import { findStudentsByQuery } from "@/lib/studentSearch";
 import { verifyStudentByPhone } from "@/lib/studentAccount";
@@ -125,11 +126,12 @@ function ResultsPage() {
               const reference = known.matched
                 ? known.answer
                 : String(q.correct_answer || "").trim();
-              const concepts = known.matched && known.concepts.length
-                ? known.concepts
-                : Array.isArray(q.concepts)
-                  ? (q.concepts as string[])
-                  : undefined;
+              const concepts =
+                known.matched && known.concepts.length
+                  ? known.concepts
+                  : Array.isArray(q.concepts)
+                    ? (q.concepts as string[])
+                    : undefined;
               const r = await grade({
                 question: q.body,
                 correctAnswer: reference,
@@ -348,8 +350,8 @@ function ResultsPage() {
   };
 
   const renderGiven = (q: any, given: any) => {
-    if (given == null || given === "")
-      return <em className="text-muted-foreground">(hakuna jibu)</em>;
+    const text = formatAnswerForPaper(q.question_type, given);
+    if (!text) return <em className="text-muted-foreground">(hakuna jibu)</em>;
     if (q.question_type === "matching") {
       const entries = Object.entries(given as Record<string, string>);
       return (
@@ -362,7 +364,7 @@ function ResultsPage() {
         </ul>
       );
     }
-    return <span>{String(given)}</span>;
+    return <span>{text}</span>;
   };
   const renderCorrect = (q: any) => {
     if (q.question_type === "matching") {
