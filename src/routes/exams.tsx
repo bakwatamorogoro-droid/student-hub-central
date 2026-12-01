@@ -7,14 +7,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { getDeviceId } from "@/lib/device-id";
-import { formatEat } from "@/lib/time";
 import {
-  Clock,
   User,
   GraduationCap,
   Phone,
   CheckCircle2,
-  Calendar,
   FileSearch,
   WifiOff,
   FilterX,
@@ -44,6 +41,8 @@ import { storageGet, storageSet } from "@/lib/safe-storage";
 import { examListState } from "@/lib/examListState";
 import { EmptyState } from "@/components/EmptyState";
 import { ExamCardSkeleton } from "@/components/ExamCardSkeleton";
+import { ExamCard } from "@/components/ExamCard";
+import { examRank, examTiming } from "@/lib/examTiming";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/exams")({
@@ -153,14 +152,20 @@ function ExamsPage() {
     toast.info(`Tumepata ${results.length} wanafunzi — chagua wewe ni nani.`);
   };
 
-  const now = Date.now();
-  const status = (e: ExamRow) => {
-    const s = e.start_time ? new Date(e.start_time).getTime() : 0;
-    const en = e.end_time ? new Date(e.end_time).getTime() : Infinity;
-    if (now < s) return { label: t("exams_not_started"), can: false, tone: "soon" as const };
-    if (now > en) return { label: t("exams_ended"), can: false, tone: "done" as const };
-    return { label: t("exams_available_now"), can: true, tone: "live" as const };
-  };
+  // Exams come back newest-first by `created_at`, which put a test that closed
+  // last month above the one open this minute. Order by what the student can act
+  // on: open first, then the next to open (soonest first), then closed.
+  const nowMs = Date.now();
+  const sortedExams = [...filteredExams].sort((a, b) => {
+    const ta = examTiming(a.start_time, a.end_time, nowMs);
+    const tb = examTiming(b.start_time, b.end_time, nowMs);
+    const byRank = examRank(ta.phase) - examRank(tb.phase);
+    if (byRank !== 0) return byRank;
+    if (ta.phase === "before" && tb.phase === "before") {
+      return (ta.msToStart ?? 0) - (tb.msToStart ?? 0);
+    }
+    return 0;
+  });
 
   return (
     <div className="min-h-screen bg-background">
@@ -345,113 +350,23 @@ function ExamsPage() {
           )}
 
           {listState.kind === "ready" &&
-            filteredExams.map((e) => {
-              const st = status(e);
-              const label = testLabel(e);
-              const course = courseLabel(courseFromRow(e));
-              const tone =
-                st.tone === "live"
-                  ? {
-                      chip: "bg-secondary/20 text-secondary-foreground dark:text-secondary",
-                      dot: "bg-secondary",
-                      bar: "from-secondary to-secondary/40",
-                    }
-                  : st.tone === "soon"
-                    ? {
-                        chip: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
-                        dot: "bg-sky-500",
-                        bar: "from-sky-500/60 to-sky-500/10",
-                      }
-                    : {
-                        chip: "bg-muted text-muted-foreground",
-                        dot: "bg-muted-foreground/50",
-                        bar: "from-muted-foreground/30 to-transparent",
-                      };
-
-              return (
-                <Card
-                  key={e.id}
-                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-primary/15 bg-gradient-to-br from-card via-card to-primary/5 shadow-[var(--shadow-soft)] transition-[transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-primary/45 hover:shadow-[var(--shadow-float)]"
-                >
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -right-12 -top-12 h-32 w-32 rounded-full bg-primary/10 blur-2xl transition-opacity duration-300 group-hover:opacity-150"
-                  />
-                  {/* A hairline that fills to the left edge in the exam's own
-                      tone: reads as a status light without another badge. */}
-                  <div className={`h-1 w-full bg-gradient-to-r ${tone.bar}`} aria-hidden="true" />
-
-                  <CardHeader className="relative pb-2">
-                    <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.1em] ${tone.chip}`}
-                      >
-                        <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
-                        {st.label}
-                      </span>
-                      {label && (
-                        <span className="inline-flex items-center rounded-full bg-blue-500/12 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.1em] text-blue-700 dark:text-blue-300">
-                          {label}
-                        </span>
-                      )}
-                      {course && (
-                        <span className="inline-flex items-center rounded-full bg-secondary/20 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.1em]">
-                          {course}
-                        </span>
-                      )}
-                    </div>
-                    <CardTitle className="text-base font-extrabold leading-snug tracking-tight md:text-lg">
-                      {e.title}
-                    </CardTitle>
-                  </CardHeader>
-
-                  <CardContent className="relative flex flex-1 flex-col">
-                    {e.description && (
-                      <p className="mb-3 line-clamp-2 text-sm leading-relaxed text-muted-foreground">
-                        {e.description}
-                      </p>
-                    )}
-
-                    <div className="mb-4 grid gap-1.5 text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1.5">
-                        <Clock className="h-3.5 w-3.5 shrink-0 text-primary" />
-                        {e.duration_minutes != null
-                          ? t("exams_minutes", { n: e.duration_minutes })
-                          : "—"}
-                      </span>
-                      {e.start_time && (
-                        <span className="flex items-center gap-1.5">
-                          <Calendar className="h-3.5 w-3.5 shrink-0 text-primary" />
-                          Huanza: {formatEat(e.start_time)}
-                        </span>
-                      )}
-                      {e.end_time && (
-                        <span className="flex items-center gap-1.5">
-                          <Calendar className="h-3.5 w-3.5 shrink-0 text-primary" />
-                          Humalizika: {formatEat(e.end_time)}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* `mt-auto` keeps the buttons on one line across a row of
-                        cards whose descriptions differ in length. */}
-                    <Button
-                      className="mt-auto w-full rounded-xl font-bold"
-                      disabled={!student || !st.can}
-                      onClick={() =>
-                        nav({
-                          to: "/exam/$examId",
-                          params: { examId: e.id },
-                          search: { qid: undefined, mode: undefined },
-                        })
-                      }
-                    >
-                      {student ? t("exams_start_cta") : t("exams_start_needs_identity")}
-                    </Button>
-                  </CardContent>
-                </Card>
-              );
-            })}
+            sortedExams.map((e, i) => (
+              <ExamCard
+                key={e.id}
+                exam={e}
+                index={i}
+                label={testLabel(e)}
+                course={courseLabel(courseFromRow(e))}
+                identified={!!student}
+                onStart={() =>
+                  nav({
+                    to: "/exam/$examId",
+                    params: { examId: e.id },
+                    search: { qid: undefined, mode: undefined },
+                  })
+                }
+              />
+            ))}
         </div>
 
         <BigSystemTitle sub="Islamic Studies · Mtandaoni" />
