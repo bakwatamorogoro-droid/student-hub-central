@@ -266,107 +266,122 @@ function Index() {
           />
         </div>
 
-        {/* TAKWIMU — chini kwa mpangilio */}
-        <section className="mt-10">
-          <h2 className="mb-4 flex items-center gap-3 text-xl font-extrabold tracking-tight md:text-2xl">
-            <span className="h-6 w-1.5 rounded-full bg-gradient-to-b from-primary to-secondary" />
-            {t("stats_title")}
-          </h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-            <Card className="border-primary/20 bg-gradient-to-br from-primary/15 to-transparent transition-transform hover:-translate-y-1">
-              <CardContent className="p-4">
-                <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15">
+        {/* TAKWIMU — one panel, not a scatter of cards.
+            The old block put four stats in a four-column grid and then dropped
+            a single card into a second four-column grid underneath, so half the
+            width sat empty and the eye had to re-find the left edge twice. One
+            panel with a divider does the same job in one block. */}
+        <section className="mt-12">
+          <div className="mb-4 flex flex-wrap items-end justify-between gap-2">
+            <h2 className="flex items-center gap-3 font-display text-xl font-extrabold tracking-tight md:text-2xl">
+              <span className="h-6 w-1.5 rounded-full bg-gradient-to-b from-primary to-secondary" />
+              {t("stats_title")}
+            </h2>
+            <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+              {t("per_test_title")}
+            </span>
+          </div>
+
+          <div className="overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-br from-card via-card to-primary/[0.04] shadow-[var(--shadow-soft)]">
+            <div className="grid divide-y divide-border/60 sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
+              <div className="group relative p-5 transition-colors hover:bg-primary/[0.04]">
+                <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/12">
                   <Users className="h-5 w-5 text-primary" />
                 </span>
-                <Odometer value={stats.students} className="text-2xl font-extrabold" />
-                <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                <Odometer value={stats.students} className="text-3xl font-extrabold" />
+                <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   {t("stat_registered")}
                 </div>
-              </CardContent>
-            </Card>
-            {vis.showSubmissions ? (
-              <Card className="border-secondary/30 bg-gradient-to-br from-secondary/40 to-transparent transition-transform hover:-translate-y-1">
-                <CardContent className="p-4">
-                  <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-secondary/25">
+              </div>
+
+              {vis.showSubmissions ? (
+                <div className="group relative p-5 transition-colors hover:bg-secondary/[0.06]">
+                  <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-secondary/20">
                     <ClipboardCheck className="h-5 w-5 text-primary" />
                   </span>
                   <ExamHistoryTicker entries={history} total={stats.submissions} />
-                </CardContent>
-              </Card>
-            ) : (
-              <Card className="border-dashed border-secondary/30 bg-transparent">
-                <CardContent className="p-4">
-                  <ClipboardCheck className="h-6 w-6 text-muted-foreground/50 mb-3" />
-                  <div className="text-2xl font-extrabold text-muted-foreground/50">—</div>
-                  <div className="text-[10px] uppercase text-muted-foreground">
+                </div>
+              ) : (
+                <div className="p-5">
+                  <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-muted">
+                    <ClipboardCheck className="h-5 w-5 text-muted-foreground/50" />
+                  </span>
+                  <div className="text-3xl font-extrabold text-muted-foreground/40">—</div>
+                  <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                     {t("stat_took_exam")}
                   </div>
-                </CardContent>
-              </Card>
-            )}
-            <Card className="border-emerald-500/30 bg-gradient-to-br from-emerald-500/15 to-transparent transition-transform hover:-translate-y-1">
-              <CardContent className="p-4">
+                </div>
+              )}
+
+              <div className="group relative p-5 transition-colors hover:bg-emerald-500/[0.05]">
                 <div className="relative mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15">
                   <Eye className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                  <span className="absolute -top-0.5 -right-0.5 h-2 w-2 animate-ping rounded-full bg-emerald-500" />
-                  <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-emerald-500" />
+                  <span className="absolute -right-0.5 -top-0.5 h-2 w-2 animate-ping rounded-full bg-emerald-500" />
+                  <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-500" />
                 </div>
-                <Odometer value={stats.visitsToday} className="text-2xl font-extrabold" />
-                <div className="text-[10px] uppercase text-muted-foreground">
+                <Odometer value={stats.visitsToday} className="text-3xl font-extrabold" />
+                <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
                   {t("stat_visits_today")}
                 </div>
-              </CardContent>
-            </Card>
-            <Link to="/results" className="group">
-              <Card className="h-full border-2 hover:border-amber-500 hover:shadow-xl transition-all hover:-translate-y-1 bg-gradient-to-br from-amber-500/10 to-transparent">
-                <CardContent className="p-4">
-                  <Trophy className="h-6 w-6 text-amber-600 mb-3" />
-                  <div className="font-bold">{t("view_results")}</div>
-                  <div className="text-[11px] text-muted-foreground">{t("view_results_sub")}</div>
-                </CardContent>
-              </Card>
-            </Link>
-          </div>
+              </div>
 
-          <h3 className="mt-8 mb-3 flex items-center gap-2 text-sm font-bold uppercase tracking-widest text-muted-foreground">
-            <span className="h-3.5 w-1 rounded-full bg-secondary" />
-            {t("per_test_title")}
-          </h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-            <Card className="border-primary/20 bg-gradient-to-br from-primary/10 to-transparent">
-              <CardContent className="p-4">
-                <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-primary/15">
-                  <ClipboardCheck className="h-5 w-5 text-primary" />
+              {/* The fourth cell is a way in, not a number: it is the only
+                  thing in the panel a student can act on. */}
+              <Link
+                to="/results"
+                className="group relative block p-5 transition-colors hover:bg-amber-500/[0.07]"
+              >
+                <span className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15">
+                  <Trophy className="h-5 w-5 text-amber-600 dark:text-amber-400" />
                 </span>
-                <CountTicker frames={testFrames} />
-              </CardContent>
-            </Card>
+                <div className="flex items-center gap-1.5 font-extrabold tracking-tight">
+                  {t("view_results")}
+                  <ArrowRight className="h-4 w-4 text-amber-600 transition-transform group-hover:translate-x-0.5 dark:text-amber-400" />
+                </div>
+                <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+                  {t("view_results_sub")}
+                </div>
+              </Link>
+            </div>
+
+            {/* The per-test ticker as a foot strip, where it reads as a detail
+                of the panel rather than as a lonely card on an empty row. */}
+            <div className="flex items-center gap-3 border-t border-border/60 bg-muted/30 px-5 py-3">
+              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/12">
+                <ClipboardCheck className="h-4 w-4 text-primary" />
+              </span>
+              <CountTicker frames={testFrames} />
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3 md:gap-4 mt-4">
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <Link to="/register" className="group">
-              <Card className="h-full border-2 hover:border-primary hover:shadow-xl transition-all hover:-translate-y-1">
-                <CardContent className="p-4 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary to-primary/60 flex items-center justify-center">
+              <Card className="h-full border-2 transition-[transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-primary hover:shadow-[var(--shadow-float)]">
+                <CardContent className="flex items-center gap-3 p-4">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-primary/60">
                     <UserPlus className="h-5 w-5 text-primary-foreground" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="font-bold">{t("register")}</div>
-                    <div className="text-[11px] text-muted-foreground">{t("get_reg")}</div>
+                    <div className="truncate text-[11px] text-muted-foreground">{t("get_reg")}</div>
                   </div>
+                  <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
                 </CardContent>
               </Card>
             </Link>
             <Link to="/admin" className="group">
-              <Card className="h-full border-2 hover:border-primary hover:shadow-xl transition-all hover:-translate-y-1 bg-gradient-to-br from-muted to-transparent">
-                <CardContent className="p-4 flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center">
+              <Card className="h-full border-2 bg-gradient-to-br from-muted to-transparent transition-[transform,border-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-primary hover:shadow-[var(--shadow-float)]">
+                <CardContent className="flex items-center gap-3 p-4">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted">
                     <Shield className="h-5 w-5 text-primary" />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <div className="font-bold">{t("admin")}</div>
-                    <div className="text-[11px] text-muted-foreground">{t("teachers_only")}</div>
+                    <div className="truncate text-[11px] text-muted-foreground">
+                      {t("teachers_only")}
+                    </div>
                   </div>
+                  <ArrowRight className="ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
                 </CardContent>
               </Card>
             </Link>
