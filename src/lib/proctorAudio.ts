@@ -30,7 +30,24 @@ export type AudioLevel = {
   voiceRatio: number;
 };
 
-export type AudioVerdict = "quiet" | "talking" | "noisy";
+export type AudioVerdict = "quiet" | "talking" | "noisy" | "muted";
+
+/**
+ * True when the microphone cannot produce sound at all.
+ *
+ * A muted track is not a quiet room: the browser keeps the stream object alive
+ * and keeps handing back silence, so every reading is a clean zero and the
+ * verdict would say "kimya" — the student who switched the microphone off would
+ * look like the most disciplined one in the hall. The distinction matters more
+ * than any threshold in this file, so it is checked before the levels are read.
+ */
+export function isMicDead(stream: {
+  getAudioTracks?: () => Array<{ readyState?: string; enabled?: boolean }>;
+}): boolean {
+  const tracks = stream.getAudioTracks?.() ?? [];
+  if (tracks.length === 0) return true;
+  return tracks.every((t) => t.readyState === "ended" || t.enabled === false);
+}
 
 /**
  * Above this RMS the room is loud enough that speech is plausible.
@@ -75,7 +92,10 @@ export function judgeAudio(level: AudioLevel): AudioVerdict {
  * cough in an otherwise silent room stays silent. The verdict is the most
  * serious one that the window supports: any talking wins, otherwise any noise.
  */
-export function summariseAudio(levels: AudioLevel[], window = 3): AudioVerdict {
+export function summariseAudio(levels: AudioLevel[], window = 3, muted = false): AudioVerdict {
+  // A dead microphone outranks everything: the other verdicts all describe what
+  // was heard, and when nothing can be heard they describe nothing.
+  if (muted) return "muted";
   if (levels.length < window) return "quiet";
   const recent = levels.slice(-window);
   if (recent.some((l) => judgeAudio(l) === "talking")) return "talking";
@@ -158,6 +178,11 @@ export function monitorAudio(
   };
 
   const timer = setInterval(() => {
+    if (isMicDead(stream)) {
+      onVerdict("muted", { rms: 0, voiceRatio: 0 });
+      onHistory?.(history.slice());
+      return;
+    }
     const level = read();
     history.push(level);
     if (history.length > HISTORY_CAP) history.shift();

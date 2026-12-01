@@ -87,7 +87,10 @@ export type FrameStats = {
  * `rgba` is a flat RGBA buffer. Keeping this pure means the thresholds below can
  * be tested against synthetic frames instead of a real webcam.
  */
-export function frameStats(rgba: Uint8ClampedArray | number[], previous?: FrameStats | null): FrameStats {
+export function frameStats(
+  rgba: Uint8ClampedArray | number[],
+  previous?: FrameStats | null,
+): FrameStats {
   const n = Math.floor(rgba.length / 4);
   if (n === 0) return { brightness: 0, contrast: 0, motion: 0 };
 
@@ -109,15 +112,15 @@ export function frameStats(rgba: Uint8ClampedArray | number[], previous?: FrameS
   return { brightness, contrast, motion };
 }
 
-export type CameraVerdict = "ok" | "covered" | "frozen";
+export type CameraVerdict = "ok" | "covered" | "frozen" | "off";
 
 /**
  * Judges one frame.
  *
  * `contrast` is the discriminator, not brightness: a dim room is still a real
  * room (edges exist), whereas a thumb or a piece of tape produces a nearly
- * uniform field. `frozen` is a separate signal — a completely still picture for
- * a long run usually means the phone was left on the desk facing nothing.
+ * uniform field. `frozen` and `off` are decided over a run of frames rather than
+ * from one, because neither can be read from a single sample.
  */
 export function judgeFrame(
   stats: FrameStats,
@@ -128,13 +131,47 @@ export function judgeFrame(
   return "ok";
 }
 
+/** The minimum a video track has to expose for `isStreamDead` to judge it. */
+export type TrackLike = { readyState?: string; enabled?: boolean };
+
+/**
+ * Whether a stream has stopped delivering pictures.
+ *
+ * The track ends when the student revokes the permission, when the operating
+ * system switches the camera off, or when another app takes it. All three are
+ * "the camera is not on", which is the thing the teacher most needs to know.
+ */
+export function isStreamDead(stream: { getVideoTracks(): TrackLike[] }): boolean {
+  const tracks = stream.getVideoTracks();
+  if (tracks.length === 0) return true;
+  return tracks.every((t) => t.readyState === "ended" || t.enabled === false);
+}
+
 export type CameraMonitorOptions = {
   /** How often to sample, in ms. One frame every few seconds is plenty. */
   intervalMs?: number;
   /** Frames to average before reporting, so a blink is not an event. */
   window?: number;
+  /**
+   * Consecutive near-identical frames before the scene is called frozen. A live
+   * sensor never produces two identical frames, so this only fires on a picture
+   * that has genuinely stopped updating.
+   */
+  frozenRun?: number;
   onVerdict: (verdict: CameraVerdict, stats: FrameStats) => void;
 };
+
+const NO_FRAME: FrameStats = { brightness: 0, contrast: 0, motion: 0 };
+
+/**
+ * Below this a frame is a duplicate of the last one. Real webcams jitter by more
+ * than this even in a dark room, so a still student is not mistaken for a dead
+ * feed.
+ */
+const STILL_MOTION = 0.05;
+
+/** Ticks with no readable frame before the camera is reported as off. */
+const DEAD_TICKS_BEFORE_OFF = 3;
 
 /**
  * Samples a live `MediaStream` and reports a verdict per window.
@@ -144,7 +181,7 @@ export type CameraMonitorOptions = {
  */
 export function monitorCamera(
   stream: MediaStream,
-  { intervalMs = 4000, window = 2, onVerdict }: CameraMonitorOptions,
+  { intervalMs = 4000, window = 2, frozenRun = 5, onVerdict }: CameraMonitorOptions,
 ): () => void {
   if (typeof document === "undefined") return () => {};
 
@@ -162,9 +199,26 @@ export function monitorCamera(
   let previous: FrameStats | null = null;
   let seen = 0;
   let coveredRun = 0;
+  let stillRun = 0;
+  let deadTicks = 0;
 
   const timer = setInterval(() => {
-    if (video.readyState < 2) return;
+    // A revoked permission or a switched-off camera leaves the stream object in
+    // place while it silently stops producing frames, so `readyState` below would
+    // just skip every tick and the strip would keep showing the last good verdict.
+    // That is the one failure the teacher cannot see, so it is checked first.
+    if (isStreamDead(stream)) {
+      onVerdict("off", NO_FRAME);
+      return;
+    }
+    if (video.readyState < 2) {
+      // Nothing readable yet. Count it, so a feed that never comes back is
+      // reported instead of looking merely slow.
+      if (++deadTicks >= DEAD_TICKS_BEFORE_OFF) onVerdict("off", NO_FRAME);
+      return;
+    }
+    deadTicks = 0;
+
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     let stats: FrameStats;
     try {
@@ -177,11 +231,17 @@ export function monitorCamera(
 
     const verdict = judgeFrame(stats);
     coveredRun = verdict === "covered" ? coveredRun + 1 : 0;
+    // A still picture is a phone left facing a wall, not a student sitting
+    // still: a real sensor's noise floor always moves more than STILL_MOTION.
+    stillRun = stats.motion < STILL_MOTION ? stillRun + 1 : 0;
     seen++;
+    if (seen < window) return;
     // Report only once the window has filled, and only after two consecutive
     // covered frames, so a hand passing in front of the lens is not an incident.
-    if (seen >= window && (verdict === "ok" || coveredRun >= 2)) {
-      onVerdict(verdict, stats);
+    if (verdict === "ok") {
+      onVerdict(stillRun >= frozenRun ? "frozen" : "ok", stats);
+    } else if (coveredRun >= 2) {
+      onVerdict("covered", stats);
     }
   }, intervalMs);
 
@@ -242,6 +302,10 @@ export function assessGpsSamples(samples: GpsSample[], now = Date.now()): GpsAss
   if (valid.length === 0) return null;
 
   const best = valid.reduce((a, b) => (b.accuracy < a.accuracy ? b : a));
+  // Freshness is about the newest reading, not the most accurate one: an old
+  // precise fix beside a fresh coarse one still describes where the student is
+  // now, and reading staleness off `best` would refuse that phone.
+  const newest = valid.reduce((a, b) => (b.at > a.at ? b : a));
 
   let spreadM = 0;
   for (let i = 0; i < valid.length; i++) {
@@ -255,7 +319,7 @@ export function assessGpsSamples(samples: GpsSample[], now = Date.now()): GpsAss
   if (best.accuracy < IMPLAUSIBLE_ACCURACY_M) flags.push("implausibly_accurate");
   if (valid.length >= 3 && spreadM < 0.05) flags.push("identical_fixes");
   if (best.accuracy > GOOD_ACCURACY_M) flags.push("too_vague");
-  if (now - best.at > 60000) flags.push("stale");
+  if (now - newest.at > 60000) flags.push("stale");
 
   /**
    * `too_vague` and `stale` are reported to the teacher but only a fix that cannot

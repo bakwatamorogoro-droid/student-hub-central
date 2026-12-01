@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -17,10 +17,22 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { getDeviceId } from "@/lib/device-id";
 import { gradeShortAnswer, explainAnswer } from "@/lib/grading.functions";
+import { gradeLocally } from "@/lib/ai-grader";
+import { withDeadline } from "@/lib/deadline";
 import { buildReferenceAnswer } from "@/lib/referenceAnswer";
 import { toast } from "@/lib/toast";
 import SignatureCanvas from "react-signature-canvas";
-import { Camera, MapPin, Mic, Clock, Eye, MonitorSmartphone } from "lucide-react";
+import {
+  Camera,
+  MapPin,
+  Mic,
+  Clock,
+  Eye,
+  MonitorSmartphone,
+  Send,
+  ShieldCheck,
+  Loader2,
+} from "lucide-react";
 import { RichTextEditor } from "@/components/RichTextEditor";
 import {
   Dialog,
@@ -123,6 +135,22 @@ function ExamPage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const autosaveKey = `exam_autosave_${examId}`;
   const [previewOpen, setPreviewOpen] = useState(false);
+  // The submit gate. `autoSubmitIn` is the visible countdown: null is idle, a
+  // number is the seconds left before the paper goes on its own. It lives in
+  // state rather than a bare `setTimeout` so the number on screen and the number
+  // that fires the submit are the same one; a background tab throttles timers and
+  // would otherwise let the label and the timer drift apart.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [autoSubmitIn, setAutoSubmitIn] = useState<number | null>(null);
+  const gradingRef = useRef<ReturnType<typeof gradeAll> | null>(null);
+  // Two separate agreements, because they say different things. `ackOwn` is the
+  // one that always matters: the student is confirming the work is theirs, which
+  // is the whole point of a proctored paper. `ackUnanswered` only appears when
+  // there is something to warn about. Gating on a single checkbox would either
+  // lose the ownership statement on a fully answered paper, or demand a warning
+  // the student has nothing to act on.
+  const [ackOwn, setAckOwn] = useState(false);
+  const [ackUnanswered, setAckUnanswered] = useState(false);
   const [groupMembers, setGroupMembers] = useState<any[]>([]);
   const [selectedShareIds, setSelectedShareIds] = useState<Set<string>>(new Set());
   const [forgottenQ, setForgottenQ] = useState("");
@@ -141,7 +169,19 @@ function ExamPage() {
   const [audioTalkingPct, setAudioTalkingPct] = useState(0);
   const [faceVerdict, setFaceVerdict] = useState<FaceVerdict | null>(null);
   const [faceCount, setFaceCount] = useState(0);
-  const [gpsFlags, setGpsFlags] = useState<string[]>([]);
+  // Two kinds of GPS note, kept apart because they have different lifetimes.
+  // `gpsFixFlags` describe one measurement and are replaced by the next one;
+  // `gpsDeviceFlags` describe the phone (permission refused, no fix at all) and
+  // must survive the readings that follow them, or the evidence disappears the
+  // moment a fix finally arrives.
+  const [gpsFixFlags, setGpsFixFlags] = useState<string[]>([]);
+  const [gpsDeviceFlags, setGpsDeviceFlags] = useState<string[]>([]);
+  const addGpsDeviceFlag = (flag: string) =>
+    setGpsDeviceFlags((f) => (f.includes(flag) ? f : [...f, flag]));
+  const gpsFlags = useMemo(
+    () => [...gpsDeviceFlags, ...gpsFixFlags],
+    [gpsDeviceFlags, gpsFixFlags],
+  );
   const [submissionId, setSubmissionId] = useState<string | null>(null);
   const [gpsLive, setGpsLive] = useState<{ lat: number; lng: number; accuracy: number } | null>(
     null,
@@ -511,7 +551,7 @@ function ExamPage() {
       if (samples.length > 8) samples.shift();
       setGpsLive({ lat: fix.lat, lng: fix.lng, accuracy: fix.accuracy });
       const assessment = assessGpsSamples(samples);
-      if (assessment) setGpsFlags(assessment.flags.map(gpsFlagLabel));
+      if (assessment) setGpsFixFlags(assessment.flags.map(gpsFlagLabel));
 
       if (!enforced) return;
 
@@ -559,7 +599,7 @@ function ExamPage() {
           // (a tunnel, a dead spot, a timeout), so they only update the pill.
           if (!enforced || !hadFix) return;
           setAreaVerdict({ status: "missing_fix" });
-          if (err && err.code === 1) setGpsFlags((prev) => [...prev, "GPS imezimwa"]);
+          if (err && err.code === 1) addGpsDeviceFlag("GPS imezimwa");
         },
         { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 },
       );
@@ -699,7 +739,7 @@ function ExamPage() {
           lng: assessment.best.lng,
           accuracy: assessment.best.accuracy,
         });
-        setGpsFlags(assessment.flags.map(gpsFlagLabel));
+        setGpsFixFlags(assessment.flags.map(gpsFlagLabel));
       }
 
       if (!assessment || !assessment.usable) {
@@ -716,9 +756,7 @@ function ExamPage() {
           );
           return;
         }
-        setGpsFlags((f) =>
-          f.includes("hakuna kipimo cha GPS") ? f : [...f, "hakuna kipimo cha GPS"],
-        );
+        addGpsDeviceFlag("hakuna kipimo cha GPS");
       } else if (fence) {
         const verdict = judgeFence(fence, {
           lat: assessment.best.lat,
@@ -731,7 +769,7 @@ function ExamPage() {
           return;
         }
         if (verdict?.status === "near_edge") {
-          setGpsFlags((f) => (f.includes("mpakani wa eneo") ? f : [...f, "mpakani wa eneo"]));
+          setGpsFixFlags((f) => (f.includes("mpakani wa eneo") ? f : [...f, "mpakani wa eneo"]));
         }
       }
     }
@@ -824,19 +862,33 @@ function ExamPage() {
 
   const setAns = (qid: string, v: any) => setAnswers((a) => ({ ...a, [qid]: v }));
 
-  const doSubmit = async () => {
-    if (submitting) return;
-    setSubmitting(true);
-    if (exam.require_signature && (!sigRef.current || sigRef.current.isEmpty())) {
-      toast.error("Lazima usaini kabla ya kutuma");
-      setSubmitting(false);
-      return;
-    }
+  /**
+   * How long the marking service gets before the paper is saved with local marks.
+   *
+   * Submitting must feel like a button, not a request. Everything that can be
+   * decided on the device — every multiple-choice, true/false and matching
+   * question, and the local grader's opinion of every short answer — is decided
+   * before this budget is spent, so the fallback is a real mark rather than a
+   * zero. Only the model's *wording* of the feedback is lost when the network is
+   * slow, and `results.tsx` already re-marks anything it finds unconfirmed.
+   */
+  const SUBMIT_GRADING_BUDGET_MS = 3500;
+
+  /**
+   * Marks the whole paper. Separate from `doSubmit` so the work can start the
+   * moment the student confirms, while the five-second countdown is still on
+   * screen: marking is the slow half of a submission, and running it after the
+   * countdown would make "sent in five seconds" mean eight.
+   *
+   * `gradingRef` carries the result across to `doSubmit`. It is dropped on every
+   * path that returns the student to the answers, because marks taken before an
+   * edit are marks for a paper that no longer exists.
+   */
+  const gradeAll = async () => {
     // Swali tupu = sifuri (hakuna kujazwa na AI)
     const filledAnswers: Record<string, any> = { ...answers };
     const aiAutoFilled: Record<string, string> = {};
 
-    let totalScore = 0;
     let maxScore = 0;
     let autoScore = 0;
     let aiScore = 0;
@@ -859,12 +911,22 @@ function ExamPage() {
           const ratio = answerRatio(q, ans);
           autoScore += ratio * Number(q.points);
           const isCorrect = ratio === 1;
-          const reason = await explainAnswer({
-            question: q.body,
-            correctAnswer: fmt(q.correct_answer),
-            studentAnswer: fmt(ans),
-            isCorrect,
-          });
+          const reason = await withDeadline(
+            explainAnswer({
+              question: q.body,
+              correctAnswer: fmt(q.correct_answer),
+              studentAnswer: fmt(ans),
+              isCorrect,
+            }),
+            gradeLocally({
+              question: q.body,
+              correctAnswer: fmt(q.correct_answer),
+              studentAnswer: fmt(ans),
+              points: 1,
+              knownCorrect: isCorrect,
+            }).feedback,
+            SUBMIT_GRADING_BUDGET_MS,
+          );
           feedback[q.id] = {
             score: ratio * Number(q.points),
             isCorrect,
@@ -900,22 +962,37 @@ function ExamPage() {
               // wins over a teacher's hand-typed list when both exist.
               if (known.concepts.length) concepts = known.concepts;
             } else if (!referenceAnswer) {
-              try {
-                const { data } = await supabase.functions.invoke("ai-answer", {
-                  body: { question: q.body, context: exam.title },
-                });
-                if (data?.answer) referenceAnswer = String(data.answer);
-              } catch {
-                /* ignore */
-              }
+              // Also budgeted: this call spends one of the shared daily AI
+              // requests and is the slowest thing in the submit path. When it
+              // does not answer in time the local grader marks the answer
+              // against the question's own concepts, which it already knows.
+              const asked = await withDeadline(
+                supabase.functions
+                  .invoke("ai-answer", { body: { question: q.body, context: exam.title } })
+                  .then(({ data }) => (data?.answer ? String(data.answer) : ""))
+                  .catch(() => ""),
+                "",
+                SUBMIT_GRADING_BUDGET_MS,
+              );
+              if (asked) referenceAnswer = asked;
             }
-            const r = await grade({
-              question: q.body,
-              correctAnswer: referenceAnswer,
-              studentAnswer: String(ans || ""),
-              points: Number(q.points),
-              concepts,
-            });
+            const r = await withDeadline(
+              grade({
+                question: q.body,
+                correctAnswer: referenceAnswer,
+                studentAnswer: String(ans || ""),
+                points: Number(q.points),
+                concepts,
+              }),
+              gradeLocally({
+                question: q.body,
+                correctAnswer: referenceAnswer,
+                studentAnswer: String(ans || ""),
+                points: Number(q.points),
+                concepts,
+              }),
+              SUBMIT_GRADING_BUDGET_MS,
+            );
             aiScore += r.score;
             feedback[q.id] = { ...r, points: Number(q.points), aiAutoFilled: !!aiAutoFilled[q.id] };
           } catch {
@@ -924,7 +1001,30 @@ function ExamPage() {
         }
       }),
     );
-    totalScore = autoScore + aiScore;
+    return {
+      filledAnswers,
+      feedback,
+      maxScore,
+      autoScore,
+      aiScore,
+      totalScore: autoScore + aiScore,
+    };
+  };
+
+  const doSubmit = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    if (exam.require_signature && (!sigRef.current || sigRef.current.isEmpty())) {
+      toast.error("Lazima usaini kabla ya kutuma");
+      setSubmitting(false);
+      // Leave the countdown so the student is looking at the form the message
+      // refers to, not at a spinner over a dialog that will never finish.
+      setAutoSubmitIn(null);
+      return;
+    }
+    const graded = await (gradingRef.current ?? gradeAll());
+    gradingRef.current = null;
+    const { filledAnswers, feedback, maxScore, autoScore, aiScore, totalScore } = graded;
     let sigData: string | null = null;
     if (sigRef.current && !sigRef.current.isEmpty()) {
       sigData = sigRef.current.toDataURL("image/png");
@@ -939,6 +1039,8 @@ function ExamPage() {
       if (picked.length === 0) {
         toast.error("Tick angalau mwanachama mmoja wa kushare marks");
         setSubmitting(false);
+        setAutoSubmitIn(null);
+        gradingRef.current = null;
         return;
       }
       memberRows = picked;
@@ -1018,7 +1120,11 @@ function ExamPage() {
     streamRef.current?.getTracks().forEach((t) => t.stop());
     setSubmitting(false);
     if (error) {
+      // The paper is still in `answers` and still autosaved, so this is a retry,
+      // not a loss. Drop the countdown so the confirmation is actionable again.
       toast.error((error as Error).message);
+      setAutoSubmitIn(null);
+      gradingRef.current = null;
       return;
     }
     try {
@@ -1031,8 +1137,32 @@ function ExamPage() {
     } else {
       toast.success("Majibu yamewasilishwa!");
     }
+    setConfirmOpen(false);
     nav({ to: "/results" });
   };
+
+  // Five seconds after the student confirms, the paper is sent. The countdown is
+  // the last chance to stop, so it is cancellable, and it does not begin until
+  // the confirmation is answered — a timer that ran while the question was still
+  // on screen would send a paper nobody had agreed to.
+  useEffect(() => {
+    if (autoSubmitIn == null) return;
+    if (autoSubmitIn <= 0) {
+      // The dialog stays open on 0 while the save runs, so the student sees
+      // "Inatuma…" rather than the form snapping back to the confirmation they
+      // just answered. It closes when `doSubmit` navigates away.
+      doSubmit().catch((err) => {
+        setAutoSubmitIn(null);
+        gradingRef.current = null;
+        setSubmitting(false);
+        toast.error(err?.message || "Imeshindwa kutuma. Jaribu tena.");
+      });
+      return;
+    }
+    const t = setTimeout(() => setAutoSubmitIn((n) => (n == null ? null : n - 1)), 1000);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSubmitIn]);
 
   if (!exam || !student)
     return <div className="min-h-screen flex items-center justify-center">Inapakia...</div>;
@@ -1170,6 +1300,9 @@ function ExamPage() {
   };
   const answeredCount = questions.filter((q) => isAnswered(answers[q.id])).length;
   const unansweredCount = questions.length - answeredCount;
+  const unansweredNumbers = questions
+    .map((q, i) => (isAnswered(answers[q.id]) ? null : i + 1))
+    .filter((n): n is number => n !== null);
 
   return (
     <div
@@ -1195,9 +1328,13 @@ function ExamPage() {
               camVerdict === "covered" ? "border-destructive" : "border-primary"
             }`}
           />
-          {camVerdict === "covered" && (
+          {camVerdict && camVerdict !== "ok" && (
             <p className="max-w-[8rem] rounded bg-destructive px-1.5 py-0.5 text-[10px] font-semibold text-destructive-foreground">
-              Kamera imezibwa
+              {camVerdict === "off"
+                ? "Kamera imezimwa"
+                : camVerdict === "covered"
+                  ? "Kamera imezibwa"
+                  : "Kamera haitoi picha"}
             </p>
           )}
         </div>
@@ -1240,39 +1377,76 @@ function ExamPage() {
           {camOk && (
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${
-                faceVerdict && faceVerdict !== "ok"
-                  ? "bg-amber-500/15 text-amber-700"
+                camVerdict === "off" ||
+                camVerdict === "covered" ||
+                (faceVerdict && faceVerdict !== "ok")
+                  ? "bg-destructive/15 text-destructive"
                   : "bg-emerald-500/15 text-emerald-700"
               }`}
             >
               <Camera className="h-3 w-3" />
-              {!isFaceDetectionSupported()
-                ? "Uso: hauwezi kupimwa kwenye kivinjari hiki"
-                : faceVerdict
-                  ? faceVerdictLabel(faceVerdict, "sw")
-                  : "Inapima uso…"}
+              {camVerdict === "off"
+                ? "Kamera imezimwa"
+                : camVerdict === "covered"
+                  ? "Kamera imezibwa"
+                  : camVerdict === "frozen"
+                    ? "Kamera haitoi picha mpya"
+                    : !isFaceDetectionSupported()
+                      ? "Uso: hauwezi kupimwa kwenye kivinjari hiki"
+                      : faceVerdict
+                        ? faceVerdictLabel(faceVerdict, "sw")
+                        : "Inapima uso…"}
             </span>
           )}
           {audioOk && (
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold ${
-                audioVerdict === "talking"
-                  ? "bg-amber-500/15 text-amber-700"
-                  : "bg-emerald-500/15 text-emerald-700"
+                audioVerdict === "muted"
+                  ? "bg-destructive/15 text-destructive"
+                  : audioVerdict === "talking"
+                    ? "bg-amber-500/15 text-amber-700"
+                    : "bg-emerald-500/15 text-emerald-700"
               }`}
             >
               <Mic className="h-3 w-3" />
-              {audioVerdict === "talking"
-                ? `Sauti: kuna mtu anazungumza${audioTalkingPct > 0 ? ` (${audioTalkingPct}%)` : ""}`
-                : audioVerdict === "noisy"
-                  ? "Sauti: kelele za mazingira"
-                  : "Sauti: kimya"}
+              {audioVerdict === "muted"
+                ? "Maikrofoni imezimwa"
+                : audioVerdict === "talking"
+                  ? `Sauti: kuna mtu anazungumza${audioTalkingPct > 0 ? ` (${audioTalkingPct}%)` : ""}`
+                  : audioVerdict === "noisy"
+                    ? "Sauti: kelele za mazingira"
+                    : "Sauti: kimya"}
             </span>
           )}
         </div>
       )}
       <main className="container mx-auto px-4 py-6 max-w-3xl space-y-4">
         {started && <ExamPresenceBar examId={examId} active={started} />}
+        {/* What the camera sees, said out loud. The pill in the corner is easy to
+            miss while writing, and these are the two things a student can still
+            fix: another person in the frame, or a lens that is off. A warning is
+            better than a silent log entry, because the student cannot correct
+            what nobody told them about. */}
+        {started && (camVerdict === "off" || faceVerdict === "multiple") && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive"
+          >
+            <Camera className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p className="font-bold">
+                {camVerdict === "off"
+                  ? "Kamera yako imezimwa"
+                  : "Kuna watu zaidi ya mmoja kwenye kamera"}
+              </p>
+              <p className="mt-0.5 text-xs font-medium opacity-90">
+                {camVerdict === "off"
+                  ? "Washa kamera tena. Mtihani unaendelea, lakini mwalimu ataona kuwa kamera ilizimwa."
+                  : "Kaa peke yako mbele ya kamera. Mwalimu anaona idadi ya watu kwenye picha."}
+              </p>
+            </div>
+          </div>
+        )}
         {!isAssignment && questions.length > 0 && (
           <div className="sticky top-12 z-30 space-y-3 rounded-2xl border border-primary/20 bg-card/90 p-4 backdrop-blur">
             <ExamProgress answered={answeredCount} total={questions.length} />
@@ -1470,20 +1644,208 @@ function ExamPage() {
           </div>
         )}
 
-        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row">
           <Button
             type="button"
             variant="outline"
             onClick={() => setPreviewOpen(true)}
-            className="flex-1"
+            className="flex-1 rounded-xl"
             size="lg"
           >
-            <Eye className="h-4 w-4 mr-2" /> Hakiki Majibu Kabla
+            <Eye className="mr-2 h-4 w-4" /> Hakiki Majibu Kabla
           </Button>
-          <Button onClick={() => doSubmit()} disabled={submitting} className="flex-1" size="lg">
-            {submitting ? "Inatuma..." : "Tuma Majibu"}
+          <Button
+            onClick={() => {
+              setAckUnanswered(false);
+              setConfirmOpen(true);
+            }}
+            disabled={submitting}
+            size="lg"
+            className="group relative flex-1 overflow-hidden rounded-xl bg-gradient-to-br from-primary via-primary to-primary/85 font-bold shadow-[0_1px_2px_-1px_rgb(var(--shadow-brand)/0.4),0_14px_32px_-16px_rgb(var(--shadow-brand)/0.65)] transition-[transform,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:shadow-[0_2px_4px_-1px_rgb(var(--shadow-brand)/0.45),0_20px_40px_-18px_rgb(var(--shadow-brand)/0.7)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          >
+            <span className="pointer-events-none absolute inset-0 -translate-x-full bg-gradient-to-r from-transparent via-white/20 to-transparent transition-transform duration-700 group-hover:translate-x-full" />
+            {submitting ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Inatuma…
+              </>
+            ) : (
+              <>
+                <Send className="mr-2 h-4 w-4" /> Tuma Majibu
+              </>
+            )}
           </Button>
         </div>
+
+        {/* The confirmation the owner asked for: nothing is sent until the student
+            says the answers are theirs and complete. The dialog states what will
+            happen and, when questions are blank, names them instead of only
+            counting them — "swali 3, 7" is actionable, "2 hazijajibiwa" is not. */}
+        <Dialog
+          open={confirmOpen}
+          onOpenChange={(open) => {
+            if (!open) {
+              setConfirmOpen(false);
+              setAutoSubmitIn(null);
+              gradingRef.current = null;
+              // Closing is a decision not to send, so the agreements must not
+              // survive to the next attempt: a pre-ticked "these answers are
+              // mine" is not an agreement.
+              setAckOwn(false);
+              setAckUnanswered(false);
+            }
+          }}
+        >
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-primary" /> Thibitisha Kutuma
+              </DialogTitle>
+            </DialogHeader>
+
+            {autoSubmitIn == null ? (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  Mtihani utatumwa mara moja na hautaweza kuubadilisha baadaye.
+                </p>
+                <div className="rounded-xl border border-border bg-muted/40 p-3 text-sm">
+                  <div className="flex items-center justify-between">
+                    <span className="text-muted-foreground">Umejibu</span>
+                    <span className="font-bold tabular-nums">
+                      {answeredCount} / {questions.length}
+                    </span>
+                  </div>
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
+                    <div
+                      className="h-full rounded-full bg-primary transition-[width] duration-500"
+                      style={{
+                        width: `${questions.length ? (answeredCount / questions.length) * 100 : 0}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={ackOwn}
+                    onChange={(e) => setAckOwn(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-primary/60 accent-primary"
+                  />
+                  <span>
+                    <span className="font-semibold">Majibu haya ni yangu mwenyewe.</span>{" "}
+                    <span className="text-muted-foreground">
+                      Nimeyajibu bila msaada wa mtu mwingine, na ninathibitisha kuwa nimekamilisha
+                      kazi hii.
+                    </span>
+                  </span>
+                </label>
+
+                {unansweredCount > 0 && (
+                  <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+                    <p className="font-semibold">
+                      Bado {unansweredCount}{" "}
+                      {unansweredCount === 1 ? "swali halijajibiwa" : "maswali hayajajibiwa"}:
+                    </p>
+                    <p className="mt-1 font-mono text-[11px] leading-relaxed">
+                      {unansweredNumbers.map((n) => `Swali ${n}`).join(" · ")}
+                    </p>
+                    <p className="mt-1.5">
+                      Swali tupu linapata alama 0. Rudia kuyajibu kwanza, au thibitisha kuwa unataka
+                      kutuma hivi.
+                    </p>
+                    <label className="mt-2 flex cursor-pointer items-start gap-2 font-semibold">
+                      <input
+                        type="checkbox"
+                        checked={ackUnanswered}
+                        onChange={(e) => setAckUnanswered(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-amber-600/60 accent-amber-600"
+                      />
+                      <span>Ndiyo, nataka kutuma maswali {unansweredCount} bila jibu</span>
+                    </label>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-4 py-2 text-center">
+                <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border-4 border-primary/20 bg-primary/5">
+                  <span className="font-display text-3xl font-black tabular-nums text-primary">
+                    {autoSubmitIn}
+                  </span>
+                </div>
+                <div>
+                  <p className="font-semibold">
+                    {autoSubmitIn > 0 ? "Mtihani unatumwa…" : "Inatuma majibu…"}
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {autoSubmitIn > 0
+                      ? "Bonyeza «Simamisha» kama unahitaji kuangalia majibu yako tena."
+                      : "Tafadhali subiri, usifunge ukurasa huu."}
+                  </p>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width] duration-1000 ease-linear"
+                    style={{ width: `${((5 - autoSubmitIn) / 5) * 100}%` }}
+                  />
+                </div>
+              </div>
+            )}
+
+            <DialogFooter className="flex-col gap-2 sm:flex-row">
+              {autoSubmitIn == null ? (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      setConfirmOpen(false);
+                      setAckOwn(false);
+                      setAckUnanswered(false);
+                    }}
+                    className="flex-1 rounded-xl"
+                  >
+                    Rudi kwenye majibu
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={!ackOwn || (unansweredCount > 0 && !ackUnanswered)}
+                    onClick={() => {
+                      // Start marking now, not when the countdown ends: the five
+                      // seconds the student is watching are the five seconds the
+                      // AI gets, so the paper is ready the moment the clock hits
+                      // zero. A failure here is not fatal — `doSubmit` calls
+                      // `gradeAll` again when the ref is empty.
+                      gradingRef.current = gradeAll();
+                      gradingRef.current.catch(() => {
+                        gradingRef.current = null;
+                      });
+                      setAutoSubmitIn(5);
+                    }}
+                    className="flex-1 rounded-xl bg-gradient-to-br from-primary to-primary/85 font-bold"
+                  >
+                    <Send className="mr-2 h-4 w-4" /> Ndiyo, tuma
+                  </Button>
+                </>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    // Cancelling means the student is going back to the answers,
+                    // so marks taken a moment ago may already be stale. Drop
+                    // them rather than save a paper marked against older answers.
+                    gradingRef.current = null;
+                    setAutoSubmitIn(null);
+                  }}
+                  disabled={autoSubmitIn <= 0}
+                  className="w-full rounded-xl"
+                >
+                  Simamisha kutuma
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
           <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
@@ -1546,12 +1908,13 @@ function ExamPage() {
                 type="button"
                 onClick={() => {
                   setPreviewOpen(false);
-                  doSubmit();
+                  setAckUnanswered(false);
+                  setConfirmOpen(true);
                 }}
                 disabled={submitting}
-                className="flex-1"
+                className="flex-1 rounded-xl bg-gradient-to-br from-primary to-primary/85 font-bold"
               >
-                {submitting ? "Inatuma..." : "Wasilisha Sasa"}
+                Wasilisha Sasa
               </Button>
             </DialogFooter>
           </DialogContent>
