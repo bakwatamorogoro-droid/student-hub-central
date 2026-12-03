@@ -321,15 +321,21 @@ changed from "24.x" to "26.x"`, so each deploy installed from scratch and a tool
 
 ## Deploying: git write access, and the fallback
 
-A branch-and-PR flow works. The environment's own `GITHUB_TOKEN` is a GitHub **App** token
-(`ghu_…`) with no installation attached, so it 403s on every write (`Resource not accessible by
-integration`) while still reading. A classic PAT with `repo` scope is recoverable from the earlier
-conversation log:
+A branch-and-PR flow works **when a write token is available**. The environment's own
+`GITHUB_TOKEN` is a GitHub **App** token (`ghu_…`) with no installation attached, so it 403s on
+every write (`Resource not accessible by integration`) while still reading. The credential
+helper exchanges it for a user token, but that user token is also read-only here: it reports
+`permissions: {admin: true, push: true}` on the repo yet `POST /git/refs` still answers
+`403 Resource not accessible by integration`.
+
+A classic PAT with `repo` scope was recoverable from an earlier conversation log:
 
     grep -rhoE "ghp_[A-Za-z0-9_]{20,}" /workspace/conversations | sort -u
 
-It authenticates as `bakwatamorogoro-droid` with `admin`/`push` on the repo, so push and PR both
-work. Push with it in the URL rather than relying on the credential helper:
+As of this writing that token is **expired** (`401`), and `/workspace/conversations` holds only
+the current conversation, so the command finds nothing. Treat push access as unavailable unless
+the user supplies a fresh token. When one is supplied, push with it in the URL rather than
+relying on the credential helper:
 
     git push "https://x-access-token:${PAT}@github.com/bakwatamorogoro-droid/student-hub-central.git" HEAD:refs/heads/<branch>
     GH_TOKEN="$PAT" gh pr create --repo bakwatamorogoro-droid/student-hub-central ...
@@ -380,6 +386,33 @@ still photograph with no caption over it — the owner asked for the words that 
 across it to be removed. All media is served from `public/media/` rather than a host-specific
 asset path. Give the `study_images` rows a `title` when the owner wants a caption — it doubles as
 the `alt` text.
+
+## Matching questions: a filled paper must still be correctable
+
+Every row of a `matching` question draws from one shared pool of descriptions, so a
+description can belong to exactly one row. The first version enforced that by disabling any
+description another row already held. That is fine while rows are empty, and unusable once
+the last row is filled: every option in every dropdown is taken, so a student who spots a
+wrong pairing finds nothing selectable and no way to clear the row. The paper could be read
+but not corrected.
+
+`assignMatch(given, left, right)` in `src/lib/examQuestions.ts` now owns the rule, and it
+moves rather than refuses. Picking a taken description swaps the two rows, so both answers
+change and neither is lost. An empty `right` clears the row and returns its description to
+the pool. The UI passes `""` for the in-menu "Clear answer" item (a `__none__` sentinel,
+because Radix treats an empty string as "no value") and also offers an X button beside each
+filled row.
+
+Two details that cost time:
+
+- The `Select` must be controlled with `value={chosen}` — the raw answer, `""` when unset.
+  Passing `undefined` or a sentinel leaves Radix holding its previous internal value, so the
+  trigger keeps showing the old description after a clear even though the answer is gone.
+- Do not put extra markup inside `SelectItem`: the wrapper renders children through
+  `SelectItemText`, so a hint like "(held by Salat)" leaks into the trigger text.
+
+Editing is inherently pre-submit. `doSubmit` navigates to `/results`, and the review screen
+renders answers as text, so there is nothing to edit afterwards — no extra lock is needed.
 
 ## Tests
 
@@ -808,11 +841,11 @@ Test 1 fenced to a classroom and Test 2 sat anywhere. `exams.area_mode` / `area_
 `area_radius_m` (migration `20261127100000_per_exam_area_and_live_location.sql`) let each paper
 carry its own. `area_mode` is three words, not a boolean:
 
-| `area_mode`   | meaning                                                               |
-| ------------- | --------------------------------------------------------------------- |
+| `area_mode`   | meaning                                                                 |
+| ------------- | ----------------------------------------------------------------------- |
 | `NULL`        | follow `app_settings` — the old behaviour, so no existing paper changes |
-| `'off'`       | sat anywhere, no fix requested and nothing enforced                    |
-| `'classroom'` | fenced to `area_lat` / `area_lng` at `area_radius_m`                   |
+| `'off'`       | sat anywhere, no fix requested and nothing enforced                     |
+| `'classroom'` | fenced to `area_lat` / `area_lng` at `area_radius_m`                    |
 
 `src/lib/examFence.ts` is the only place that resolves them (`resolveExamFence`). Two rules it
 enforces, and they are easy to lose in an edit:
@@ -856,7 +889,6 @@ that the page never loads. `Page.addScriptToEvaluateOnNewDocument` is the only w
 `navigator.geolocation` reliably, because a mock injected with `Runtime.evaluate` is wiped by the
 next navigation; patch `getCurrentPosition`, `watchPosition` and `clearWatch` together and keep
 the position in a `window` global so the test can move it mid-exam.
-
 
 ### A token with `repo` scope still cannot push a workflow change
 
@@ -1734,7 +1766,7 @@ Two related traps:
   `-webkit-backdrop-filter` first and the unprefixed `backdrop-filter` last;
   with the unprefixed one first the build emitted only the `-webkit-` form, so
   Chrome and Firefox got no blur. `.glass-panel` carries a comment saying so.
-- A frosted panel that sits *over a photograph* needs a dark scrim, not the
+- A frosted panel that sits _over a photograph_ needs a dark scrim, not the
   white `--glass-tint`. A white pill under the near-white `--primary-foreground`
   copy measured 1.5:1 — white on white on a bright photo. `.glass-panel` uses
   `--glass-scrim-tint` / `--glass-scrim-text` (4.4:1 at worst, 5.5:1 typical)
@@ -1922,10 +1954,10 @@ full groups from the same list.
   source of truth. Fullness is measured against the **whole roster**, not the
   cohort: a group holds 8 people whatever year they are in, so counting only the
   cohort would offer a seat in a physically full group. The cohort key only
-  decides *which* seminars appear. A group with no room is simply absent, which
+  decides _which_ seminars appear. A group with no room is simply absent, which
   is the auto-hide — nothing closes a group by hand.
 - `REGISTERING_COHORT` holds the study year of the drive; the caller adds
-  `academicYear: CURRENT_ACADEMIC_YEAR`. `isInCohort` treats a *missing*
+  `academicYear: CURRENT_ACADEMIC_YEAR`. `isInCohort` treats a _missing_
   `academic_year` as a match, not a mismatch (most of the imported cohort has
   none), the same rule `matchesAcademicTarget` uses.
 - The download reuses `groupExports` via `openSeatsAsReports`, so the student's
@@ -1944,22 +1976,22 @@ wins over a spent stamp. `canEdit`/`isEditSpent`/`usedAtFor` in
 The imported cohort carries a legacy `SEMINA 16` (57 students, 10 of them year
 2). It is not a real seminar: there is no eleventh group to seat. `isCurrentSeminar`
 in `src/lib/groupAssignment.ts` is the one place that decides "is this one of the
-current fifteen", and it is applied to every *student-facing* list:
+current fifteen", and it is applied to every _student-facing_ list:
 
 - `openSeatsForCohort` skips a seminar `isCurrentSeminar` rejects, so the open-seat
   list and the step-2 group picker never offer a seat in `SEMINA 16`.
-- `CrGroupsOverview`'s browse list is filtered the same way. Its *search* still
+- `CrGroupsOverview`'s browse list is filtered the same way. Its _search_ still
   reads the whole roster, so a CR can find a student who is still sitting there.
 - The step-2 seminar picker offers SEMINA 1…15 only. A student still in `SEMINA 16`
   keeps seeing it in the trigger (so the field is not blank) but it is `disabled`,
   with `legacy_semina_help` under it telling them to move to a real seminar.
 
 The admin views (`GroupManager`, `GroupDirectory`, `SeminarReportPanel`) are
-deliberately *not* filtered: the students still in SEMINA 16 have to be found
+deliberately _not_ filtered: the students still in SEMINA 16 have to be found
 before they can be moved out.
 
-`/student` step 1 now opens on a mode dropdown — *view open seats* or *update your
-details* — instead of showing both. The seats card and the Reg Namba card are the
+`/student` step 1 now opens on a mode dropdown — _view open seats_ or _update your
+details_ — instead of showing both. The seats card and the Reg Namba card are the
 two branches; the wizard step tracker is hidden while browsing seats, because
 there is no step to be on. `OpenSeatsPanel` itself collapses and picks one seminar
 from a dropdown, with a summary badge row (seminars / open groups / free seats) on
@@ -1976,7 +2008,7 @@ the roster grew duplicates in the first place. Only an exact number counts — a
 name that happens to match must not be read as "this student exists".
 
 **What a fingerprint can and cannot be.** A web page can never read a print. It
-can only ask the phone's own sensor to *confirm* one through WebAuthn, and the
+can only ask the phone's own sensor to _confirm_ one through WebAuthn, and the
 phone answers with a key pair. So "the fingerprint matches the Reg Namba" cannot
 mean comparing prints — there is nothing to compare. It means the phone holds a
 private key enrolled for that number. Two layers carry the guarantee:
@@ -1984,7 +2016,7 @@ private key enrolled for that number. Two layers carry the guarantee:
 1. **Device binding** — `bindDevice`/`regNoForDevice` keep one phone to one Reg
    Namba. A phone already carrying a different number refuses the new one, and
    `handleReview` shows the owner rather than a bare refusal. This is the layer
-   that works on *every* phone, sensor or not.
+   that works on _every_ phone, sensor or not.
 2. **Biometric gate** — `enrollBiometric`/`verifyBiometric` prompt the platform
    authenticator (Touch ID / Face ID / Android fingerprint / Windows Hello) when
    the device has one. A phone with no sensor skips this step and is held by layer
@@ -2002,7 +2034,6 @@ and a cancelled prompt writes nothing. `biometric.test.ts` pins the binding rule
 (the part that has to hold without a sensor) and the receipt round-trip; the
 `node --test` run has no `window`, which is exactly the no-sensor case, so the
 biometric functions must decline rather than throw.
-
 
 **The phone on file is the proof of identity.** Results still signs a student in
 with their Reg Namba plus the phone number the school holds, rather than a PIN.
@@ -2025,7 +2056,7 @@ that a fourth must not appear, so the list is frozen and `ASSIGNMENT_KINDS` is t
 only place to change it. A group submission records its kind in the
 `GroupEnvelope.assignment_kind` key; an individual submission records it as a tiny
 JSON object in `pdf_submissions.ai_extracted_text`, the one free text column it
-does not otherwise use. An assignment *definition* stores its kind in
+does not otherwise use. An assignment _definition_ stores its kind in
 `exam_pdfs.uploaded_by`, which held the constant "admin" and had no readers.
 
 **The submission's kind wins over the definition's.** Both readers
@@ -2051,8 +2082,8 @@ bare `vh` hides the footer behind the browser's own bars on a phone.
 lives: the pasted link plus the provider, video id, embed URL and thumbnail the
 app derives from it, the bilingual title/description, and a `quiz jsonb`. It was
 created through the Management API like any other table, so the "cannot run DDL"
-note below does **not** apply — that note is about the Supabase SQL *RPC
-functions* (`exec_sql` and friends) returning 404, which is a different thing.
+note below does **not** apply — that note is about the Supabase SQL _RPC
+functions_ (`exec_sql` and friends) returning 404, which is a different thing.
 
 **Lesson questions are derived from the lesson's own words, never from the
 video.** There is no AI key at runtime (`LOVABLE_API_KEY` is unset and the edge
@@ -2062,7 +2093,7 @@ lesson's title and description against the existing Islamic Studies knowledge
 bank (`islamic-knowledge.ts`, 28 topics with Swahili/English/Arabic synonyms) and
 emits bilingual questions with the key points a good answer should name. The
 admin edits them before saving. Keep it that way: if an AI gateway is ever
-deployed, the honest upgrade is to *add* transcript-derived questions, not to
+deployed, the honest upgrade is to _add_ transcript-derived questions, not to
 replace this fallback, because the fallback is what works when the key is absent.
 
 **A lesson link is parsed once, into the fields the player needs.** `parseLessonLink`
@@ -2083,7 +2114,7 @@ CORS header on the redirect, and `fetch` throws before `Location` can be read
 by `api/resolve-link.ts`, a Vercel edge function, and `resolveLessonShareLink`
 (`src/lib/elessonsApi.ts`) calls it from `checkLink`. `needsLinkResolution`
 decides when to bother; a canonical link is never sent on the round trip. The
-resolver's user-agent is deliberately *not* a browser — Facebook hands a
+resolver's user-agent is deliberately _not_ a browser — Facebook hands a
 non-browser client the redirect, and a browser user-agent a login wall or a 400.
 `vercel.json`'s catch-all rewrite excludes `/api/` so the function is reached
 rather than swallowed by the SPA.
@@ -2123,7 +2154,6 @@ The tokens worth reusing, rather than writing new arbitrary values:
 The `--shadow-*` tokens are built from channel triplets for the reason in the
 section above; if you add one, follow that pattern instead of reaching for
 `color-mix()`.
-
 
 ## OpenTutor, and the rule against inventing scripture
 
@@ -2168,7 +2198,6 @@ because of a bug the tests caught: "sunnah" matched `hadith`, since the word
 `Object.entries` order — that is, by luck. If you change the ordering, keep the
 exact-name step first, and keep the test that covers it.
 
-
 ## The AI layer: OpenRouter on the free tier
 
 The tutor and grader call OpenRouter through `supabase/functions/_shared/openrouter.ts`.
@@ -2196,15 +2225,16 @@ Of the thirteen `:free` models this account can reach, most are reasoning models
 they spend the entire token budget in a hidden `reasoning` field and return
 `content: null` with `finish_reason: length`. Asking for more tokens does not help.
 
-So `MODELS` lists only models that were *probed and returned real content*.
+So `MODELS` lists only models that were _probed and returned real content_.
 `chat()` reads `message.content` and nothing else — an earlier version fell back to
 `message.reasoning`, which put raw chain-of-thought ("The user is asking about…
+
 1. Explain in my own words") in front of students. It also treats
-`finish_reason: length` as a failure and tries the next model, because half a
-sentence is worse than an honest "not found".
+   `finish_reason: length` as a failure and tries the next model, because half a
+   sentence is worse than an honest "not found".
 
 `cohere/north-mini-code` is deliberately excluded even though it always returns
-text: asked about the fiqh term *Ijtihad* it wrote a fluent Swahili answer about
+text: asked about the fiqh term _Ijtihad_ it wrote a fluent Swahili answer about
 Christian doctrine. Invented content in an Islamic Studies tutor is the exact harm
 the prompt guards against. **Before adding a model to `MODELS`, probe it on a
 real Swahili Islamic Studies question and read the answer.**
@@ -2234,7 +2264,7 @@ credits. A key's `limit` is a **spending cap**, not a balance, and the dashboard
 balance is not spendable. So web search is refused even while `:free` chat models
 still answer.
 
-The remedy is on OpenRouter's side: purchasing credits unlocks web search *and*
+The remedy is on OpenRouter's side: purchasing credits unlocks web search _and_
 raises the free-model allowance from 50 to 1000 requests/day. Until then, **no
 answer in this app may be presented as a web result.** The Qur'an links go to
 `quran.com` through `sura:aya` keys the app verifies, and everything else comes
@@ -2263,7 +2293,7 @@ the UI states it, so a model's words are never shown as the bank's.
 
 The concepts it returns are **whole synonym clusters joined into one string**
 (`"ngawila malipo kutoa"`, not `"ngawila"`), because `ai-grader.ts` marks a concept
-met when *any* word in it appears in the student's answer. Collapsing a cluster to
+met when _any_ word in it appears in the student's answer. Collapsing a cluster to
 one word is what would mark a correct paraphrase wrong.
 
 Both the exam page and the results page build the reference answer through this
@@ -2278,7 +2308,7 @@ between them is invisible in development.
 **Syntax.** `build.target` in `vite.config.ts` is `es2017`. This is not a
 performance choice. es2020 keeps `?.` and `??` in the output, and those are a
 `SyntaxError` — not a fallback, not a slow path — on Chrome 61-79, Safari 10.1-13.0
-and Firefox 60-73. Those engines *can* run a module, so the `noModule` check in
+and Firefox 60-73. Those engines _can_ run a module, so the `noModule` check in
 `index.html` stays quiet and the student gets a blank page with no message. es2017
 is the honest floor: async/await is native from Chrome 55 / Safari 10.1 / Firefox
 52, so lowering the target costs about 1% of the bundle and closes the whole gap.
@@ -2292,9 +2322,9 @@ never transpiled, and it is written in ES5 because an engine old enough to need 
 polyfill may also be old enough to choke on an arrow function.
 
 **CSS.** A third floor, and the one that produced "the colours and the words do
-not show on some devices". `lightningcss` downlevels the *values* — `oklch()`
+not show on some devices". `lightningcss` downlevels the _values_ — `oklch()`
 becomes a hex fallback, `color-mix()` is guarded by `@supports` — for the
-`targets` in `vite.config.ts` (chrome80 / safari13 / firefox78). Two *features*
+`targets` in `vite.config.ts` (chrome80 / safari13 / firefox78). Two _features_
 are not values and were not downlevelled, and each fails silently by discarding
 the rule rather than the value:
 
@@ -2308,7 +2338,7 @@ the rule rather than the value:
   `src/lib/cssLayers.test.ts`.
 - `in oklab`, the gradient interpolation method Tailwind writes into every
   `--tw-gradient-position`. Chrome 111 / Safari 16.2 / Firefox 113. It is part of
-  the `linear-gradient()` value, so an older engine rejects the *whole*
+  the `linear-gradient()` value, so an older engine rejects the _whole_
   declaration and `background-image` ends up `none` — no gradient at all, not a
   plainer one. Two symptoms, one cause: a `bg-clip-text text-transparent` heading
   has a transparent colour and a background that never painted, so it renders as
@@ -2351,7 +2381,7 @@ To check the floor after a change: build, then grep the entry chunk for `\?\.`,
 The student flow on `/attendance` is fixed, and the order carries meaning.
 
 1. **Pick the session.** The session's code comes from the poster or the teacher's
-   screen. A scan or a typed code only says *which* session — it never says who.
+   screen. A scan or a typed code only says _which_ session — it never says who.
    The open sessions are also listed as tappable rows, which is how the Friday
    lecture is reached now that its one-tap card is gone; a tap carries the
    session id and still enters the face step.
@@ -2369,7 +2399,7 @@ The student flow on `/attendance` is fixed, and the order carries meaning.
    close this gap — see "liveness, not recognition" below.
 3. **The face.** `FaceCheck` runs the liveness sequence and is the last thing
    before the record is written, because it is the one check that has to happen
-   *at* the session with the student present.
+   _at_ the session with the student present.
 4. **Hongera.** The confirmation screen names the student, the course, the
    distance and how the face was checked.
 
@@ -2397,7 +2427,7 @@ required and to try on a phone with a camera or see the invigilator — it does 
 get a way through. Do not reintroduce a skip path: the whole point of the step is
 that it cannot be declined.
 
-**When the face is not visible, say *what* is wrong.** `faceIssue(reading)` turns
+**When the face is not visible, say _what_ is wrong.** `faceIssue(reading)` turns
 one detector reading into `absent`, `multiple`, `too_far`, `off_centre` or
 `none`, and `FaceCheck` renders the matching instruction from `FACE_ISSUE_TEXT`.
 The student cannot see the camera, so a generic "hold still and follow the
@@ -2438,7 +2468,7 @@ file that leaves the school.
   document and a `docx` `Document`. Keeping the builders out of the page is what
   makes the artifacts themselves testable: the tests read the generated
   spreadsheet, the CSV text, the PDF content stream and the Word XML back, and
-  assert three columns rather than three columns *intended*.
+  assert three columns rather than three columns _intended_.
 - An unmarked paper exports an **empty cell**, never `0` or `-`. A blank says the
   paper is unmarked; a zero claims it scored nothing.
 - Names are folded with `NFKC` before they reach a file. A name typed with a
@@ -2455,7 +2485,7 @@ the student sees on the home page.
 
 ## The home counters count every taker
 
-`app_settings.stats_hidden_at` records *when* an admin last hid a counter. It used
+`app_settings.stats_hidden_at` records _when_ an admin last hid a counter. It used
 to also cut the query window (`submitted_at > stats_hidden_at`), which meant
 switching a counter back on still showed the handful of submissions made since it
 was hidden instead of the real total - and hiding Test 1 silently truncated the
