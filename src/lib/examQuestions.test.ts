@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   answerRatio,
+  assignMatch,
   formatAnswerForPaper,
   isAutoGraded,
   QUESTION_TYPE_LABELS,
@@ -159,4 +160,41 @@ test("an empty answer formats to nothing so the caller can say 'no answer'", () 
   assert.equal(formatAnswerForPaper("short_answer", ""), "");
   assert.equal(formatAnswerForPaper("multiple_choice", null), "");
   assert.equal(formatAnswerForPaper("matching", {}), "");
+});
+
+test("assignMatch fills an empty row", () => {
+  assert.deepEqual(assignMatch({}, "Shahada", "Faith"), { Shahada: "Faith" });
+});
+
+test("assignMatch swaps when the description belongs to another row", () => {
+  // The correction that used to be impossible: every row is filled, and the
+  // student wants another row's description on this one.
+  const given = { A: "one", B: "two", C: "three" };
+  assert.deepEqual(assignMatch(given, "A", "two"), { A: "two", B: "one", C: "three" });
+});
+
+test("assignMatch moves a description into an empty row", () => {
+  const given = { A: "one", B: "two" };
+  assert.deepEqual(assignMatch(given, "C", "two"), { A: "one", C: "two" });
+});
+
+test("assignMatch clears a row when given an empty description", () => {
+  assert.deepEqual(assignMatch({ A: "one", B: "two" }, "A", ""), { B: "two" });
+});
+
+test("assignMatch is a no-op when the row already holds that description", () => {
+  assert.deepEqual(assignMatch({ A: "one" }, "A", "one"), { A: "one" });
+});
+
+test("assignMatch never loses or duplicates a description", () => {
+  const given = { A: "one", B: "two", C: "three" };
+  const next = assignMatch(given, "A", "three");
+  assert.equal(Object.keys(next).length, 3);
+  assert.equal(new Set(Object.values(next)).size, 3);
+});
+
+test("assignMatch does not mutate the input", () => {
+  const given = { A: "one", B: "two" };
+  assignMatch(given, "A", "two");
+  assert.deepEqual(given, { A: "one", B: "two" });
 });
