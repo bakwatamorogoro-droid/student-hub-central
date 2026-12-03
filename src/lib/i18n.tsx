@@ -1088,6 +1088,10 @@ const dict: Record<string, { sw: string; en: string }> = {
     en: "Fetching the published exam list…",
   },
   exams_empty_title: { sw: "Hakuna mtihani uliopangwa", en: "No exams scheduled yet" },
+  exams_empty_image_alt: {
+    sw: "Wanafunzi wa chuo wakifurahi pamoja nje ya darasa",
+    en: "College students celebrating together outside a classroom",
+  },
   exams_empty_sub: {
     sw: "Mwalimu hajachapisha mtihani wowote kwa sasa. Ukichapishwa, utaonekana hapa papo hapo.",
     en: "The teacher has not published an exam yet. When one is published it appears here straight away.",

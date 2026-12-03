@@ -63,6 +63,13 @@ const TONES: Record<EmptyStateTone, Palette> = {
 
 export type EmptyStateProps = {
   icon: LucideIcon;
+  /**
+   * A photograph to stand in for `icon`. The panel keeps the same frame, so a
+   * card with a picture and one with an icon still line up; the icon stays
+   * required because it is the fallback while the file loads and the shape the
+   * layout is measured against.
+   */
+  image?: { src: string; alt?: string };
   /** A short line above the title, e.g. "Mitihani". */
   kicker?: string;
   title: string;
@@ -107,6 +114,7 @@ function emphasise(title: string, word?: string) {
 
 export function EmptyState({
   icon: Icon,
+  image,
   kicker,
   title,
   emphasis,
@@ -130,16 +138,34 @@ export function EmptyState({
         />
 
         <div className="relative grid items-center gap-6 p-6 sm:grid-cols-[minmax(0,0.7fr)_minmax(0,1.7fr)] sm:gap-8 sm:p-8">
-          {/* Left: the illustration, on its own tinted panel. */}
+          {/* Left: the illustration, on its own tinted panel. A photograph is
+              framed at its own 11:5 ratio instead of the icon's square, so the
+              students at the edges survive the crop. */}
           <div
-            aria-hidden="true"
-            className={`relative mx-auto flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-2xl border sm:mx-0 sm:h-40 sm:w-full ${c.art}`}
+            className={`relative mx-auto flex shrink-0 items-center justify-center overflow-hidden rounded-2xl border sm:mx-0 sm:w-full ${c.art} ${
+              image ? "aspect-[11/5] w-full" : "h-32 w-32 sm:h-40"
+            }`}
           >
-            <div className="pointer-events-none absolute inset-0 opacity-[0.15] [background-image:radial-gradient(currentColor_1px,transparent_1px)] [background-size:14px_14px]" />
-            <div className="relative">
-              <span className="absolute inset-0 animate-pulse-ring rounded-full border border-current opacity-30" />
-              <Icon className={`h-14 w-14 sm:h-16 sm:w-16 ${c.artInk}`} strokeWidth={1.3} />
-            </div>
+            {image ? (
+              <img
+                src={image.src}
+                alt={image.alt ?? ""}
+                loading="lazy"
+                decoding="async"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 opacity-[0.15] [background-image:radial-gradient(currentColor_1px,transparent_1px)] [background-size:14px_14px]"
+                />
+                <div className="relative" aria-hidden="true">
+                  <span className="absolute inset-0 animate-pulse-ring rounded-full border border-current opacity-30" />
+                  <Icon className={`h-14 w-14 sm:h-16 sm:w-16 ${c.artInk}`} strokeWidth={1.3} />
+                </div>
+              </>
+            )}
           </div>
 
           {/* Right: the sentence, in reading order. */}
