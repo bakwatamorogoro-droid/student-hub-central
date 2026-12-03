@@ -18,7 +18,7 @@ export type LiveStudent = {
   startedAt: string;
   /** Last time the student's browser checked in; null when the column is missing. */
   lastSeenAt: string | null;
-  answeredCount: number;
+  answeredCount: number | null;
   questionCount: number;
   gpsDistanceM: number | null;
   /** Most recent distance reported while writing; null when not tracked yet. */
@@ -86,6 +86,12 @@ export function buildLiveExams(
   submissions: Row[],
   questionCounts: Map<string, number>,
   now = Date.now(),
+  /**
+   * Finished-paper totals per exam. Passed in because the rows above are only the
+   * ones still being written — the count of handed-in papers cannot be derived
+   * from a list that excludes them.
+   */
+  takerCounts: Record<string, number> = {},
 ): LiveExam[] {
   const byExam = new Map<string, LiveExam>();
   for (const e of exams) {
@@ -112,7 +118,6 @@ export function buildLiveExams(
       continue;
     }
     if (!row.started_at) continue;
-
     const startedAt = str(row.started_at);
     const lastSeenRaw = row.last_seen_at ? str(row.last_seen_at) : null;
     const reference = lastSeenRaw ?? startedAt;
@@ -132,7 +137,15 @@ export function buildLiveExams(
       fullName: str(row.full_name),
       startedAt,
       lastSeenAt: lastSeenRaw,
-      answeredCount: countAnswers(row.answers),
+      // `null`, not `0`, when neither the generated column nor the blob is
+      // available: the panel must say "unknown" rather than claim nobody has
+      // written anything.
+      answeredCount:
+        typeof row.answered_count === "number"
+          ? Math.max(0, Math.floor(row.answered_count))
+          : row.answers !== undefined
+            ? countAnswers(row.answers)
+            : null,
       questionCount: questionCounts.get(examId) ?? 0,
       gpsDistanceM: num(row.gps_distance_m),
       liveDistanceM,
@@ -143,6 +156,13 @@ export function buildLiveExams(
   }
 
   for (const group of byExam.values()) {
+    // The rows above are live-only, so `submittedCount` has to come from the
+    // aggregate. The loop still counts any submitted row it is handed, so a
+    // caller that passes the full set keeps working.
+    group.submittedCount = Math.max(
+      group.submittedCount,
+      Math.floor(Number(takerCounts[group.examId]) || 0),
+    );
     group.live.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   }
 

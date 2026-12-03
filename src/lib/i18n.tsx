@@ -517,6 +517,25 @@ const dict: Record<string, { sw: string; en: string }> = {
   view_results_sub: { sw: "Mtu binafsi / Group", en: "Individual / Group" },
   per_test_title: { sw: "Waliofanya kila Test", en: "Submissions per test" },
   took: { sw: "Waliofanya", en: "Submissions" },
+
+  // --- trending tests -----------------------------------------------------
+  trending_title: { sw: "Mitihani Inayoongoza", en: "Trending tests" },
+  trending_kicker: { sw: "TOP", en: "TOP" },
+  trending_sub: {
+    sw: "Mitihani iliyofanywa na wanafunzi wengi zaidi",
+    en: "The tests the most students have sat",
+  },
+  trending_takers: { sw: "waliofanya", en: "takers" },
+  trending_share: { sw: "ya majaribio yote", en: "of all submissions" },
+  trending_leader: { sw: "Inaongoza", en: "Leading" },
+  trending_empty: {
+    sw: "Hakuna mtihani umefanywa bado. Kuwa wa kwanza!",
+    en: "No test has been sat yet. Be the first!",
+  },
+  trending_loading: { sw: "Inapakia takwimu…", en: "Loading statistics…" },
+  trending_total: { sw: "Jumla ya majaribio", en: "Total submissions" },
+  trending_ranked: { sw: "Mitihani iliyoorodheshwa", en: "Tests ranked" },
+  trending_cta: { sw: "Fanya mtihani", en: "Take a test" },
   test_other: { sw: "Mitihani Mingine", en: "Other exams" },
   test_1: { sw: "Test 1", en: "Test 1" },
   test_2: { sw: "Test 2", en: "Test 2" },
@@ -1069,6 +1088,10 @@ const dict: Record<string, { sw: string; en: string }> = {
     en: "Fetching the published exam list…",
   },
   exams_empty_title: { sw: "Hakuna mtihani uliopangwa", en: "No exams scheduled yet" },
+  exams_empty_image_alt: {
+    sw: "Wanafunzi wa chuo wakifurahi pamoja nje ya darasa",
+    en: "College students celebrating together outside a classroom",
+  },
   exams_empty_sub: {
     sw: "Mwalimu hajachapisha mtihani wowote kwa sasa. Ukichapishwa, utaonekana hapa papo hapo.",
     en: "The teacher has not published an exam yet. When one is published it appears here straight away.",

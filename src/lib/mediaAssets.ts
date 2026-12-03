@@ -11,3 +11,8 @@ export const MUM_LOGO = "/media/mum-logo.png";
 // which is enough for the card at 2x on every width it is shown at.
 export const HOME_HERO_IMAGE = "/media/home-hero.jpg";
 export const HOME_HERO_IMAGE_WEBP = "/media/home-hero.webp";
+
+// The /exams page when nothing is scheduled. The photograph carries the mood
+// only — its caption is cropped off, because the sentence beside it has to
+// follow the reader's language, and text baked into a JPEG cannot.
+export const NO_EXAMS_IMAGE = "/media/no-exams.jpg";

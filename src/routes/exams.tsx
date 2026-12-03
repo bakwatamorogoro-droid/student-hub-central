@@ -43,6 +43,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ExamCardSkeleton } from "@/components/ExamCardSkeleton";
 import { ExamCard } from "@/components/ExamCard";
 import { examRank, examTiming } from "@/lib/examTiming";
+import { NO_EXAMS_IMAGE } from "@/lib/mediaAssets";
 import { useI18n } from "@/lib/i18n";
 
 export const Route = createFileRoute("/exams")({
@@ -328,6 +329,7 @@ function ExamsPage() {
           {listState.kind === "empty_all" && (
             <EmptyState
               icon={FileSearch}
+              image={{ src: NO_EXAMS_IMAGE, alt: t("exams_empty_image_alt") }}
               kicker={t("exams")}
               title={t("exams_empty_title")}
               emphasis="mtihani"

@@ -105,6 +105,31 @@ Vercel project `student-hub-central` (id `prj_5WKRS07h8iwQGHnrKFxURQZ261dx`, tea
   `app_settings.attendance_lat`/`attendance_lng` are still **NULL**, so set the campus
   point on `/admin/settings` or `checkArea` has no origin to measure from.
 
+- **`20261128090000_exam_capacity_10k.sql` IS WRITTEN BUT NOT APPLIED (as of 2026-11-03).**
+  Probe before assuming it ran: `GET /rest/v1/submissions?select=answered_count&limit=1`
+  answers `400` / `42703` while the column is missing, and the RPC does not exist until
+  then either. The app is written to degrade: the panel shows `—/N` instead of a fake
+  `0/N`, `loadTakerCounts` falls back to a paged `exam_id`-only scan, and
+  `touchSubmission` retries without `answered_count` when the PATCH is rejected. Apply it
+  from the Supabase SQL editor or the Management API (see below).
+
+- **`answered_count` cannot be a generated column.** Postgres rejects both a subquery and
+  a set-returning function (`jsonb_each`) inside `GENERATED ALWAYS AS`. It is a plain
+  `integer` with a `BEFORE ... UPDATE OF answers` trigger, so the trigger only fires when
+  `answers` is actually named in the write — the heartbeat PATCH (`last_seen_at`,
+  `answered_count`) therefore keeps the client's number instead of being reset to 0.
+
+- **`answers` is `{}` for the whole paper.** It is written empty when the row is created
+  and in full only at submit, so nothing in the database can derive a student's progress
+  from it mid-exam. The heartbeat in `exam.$examId.tsx` sends the count for that reason;
+  do not "simplify" it away or the teacher's progress bar returns to a permanent `0/N`.
+
+- **The live panel must never select `answers`.** Measured on production 2026-11-03:
+  13.5 KB/row with the blob, 416 B/row without it (name joined from `students`). At
+  10,000 concurrent sitters and a 15 s poll that is 135 MB → 4.2 MB per poll. Student
+  names come from an embedded `students(full_name)` join; the per-200-student lookup is
+  only a fallback for rows the join could not resolve.
+
 - **DDL is possible from the sandbox: use the Supabase Management API.** A Supabase
   personal access token (`sbp_…`) drives
   `POST https://api.supabase.com/v1/projects/<ref>/database/query` with a `{"query": "…"}`
