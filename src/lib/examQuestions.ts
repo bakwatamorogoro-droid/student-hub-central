@@ -205,3 +205,44 @@ export function formatAnswerForPaper(type: string, value: unknown): string {
       return String(value);
   }
 }
+
+/**
+ * Put `right` in the row for `left`, keeping the matching one-to-one.
+ *
+ * A matching question pairs each left item with exactly one description, so the
+ * descriptions are a shared pool: what one row takes, another row cannot hold.
+ * The first version of this enforced that by disabling any description already
+ * taken — which works until every row is filled, and then *every* option in
+ * *every* dropdown is taken. A student who spots a wrong pairing at that point
+ * opens the dropdown and finds nothing they are allowed to pick, with no way to
+ * clear the row either. The paper could be read but not corrected.
+ *
+ * Handing a taken description to a new row therefore has to move it, not refuse
+ * it: the row that loses it takes whatever the changing row held. Two answers
+ * change, none is lost, and the student's correction lands. Passing an empty
+ * `right` clears the row and returns its description to the pool.
+ */
+export function assignMatch(
+  given: Record<string, string>,
+  left: string,
+  right: string,
+): Record<string, string> {
+  const next = { ...given };
+  const previous = next[left] ?? "";
+
+  if (!right) {
+    delete next[left];
+    return next;
+  }
+  if (previous === right) return next;
+
+  const holder = Object.keys(next).find((k) => k !== left && next[k] === right);
+  if (holder) {
+    // Swap rather than clear, so a correction never silently blanks a row the
+    // student had already answered.
+    if (previous) next[holder] = previous;
+    else delete next[holder];
+  }
+  next[left] = right;
+  return next;
+}

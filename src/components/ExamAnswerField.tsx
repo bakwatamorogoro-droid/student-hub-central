@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  assignMatch,
   QUESTION_TYPE_LABELS,
   readOptions,
   readOrder,
@@ -19,8 +20,12 @@ import {
   shuffleStable,
   type QuestionLike,
 } from "@/lib/examQuestions";
+import { cn } from "@/lib/utils";
 import { toast } from "@/lib/toast";
 import { ArrowDown, ArrowUp, Check, Link2, ListOrdered, X } from "lucide-react";
+
+// Radix treats "" as "no value", so a sentinel stands in for "cleared".
+const MATCH_NONE = "__none__";
 
 /**
  * One question's answer control.
@@ -103,35 +108,74 @@ export function ExamAnswerField({ question: q, value, onChange, isAssignment }: 
         pairs.map(([, r]) => r),
         q.id,
       );
-      const used = new Set(Object.values(given).filter(Boolean));
       return (
         <div className="space-y-2">
           <p className="flex items-center gap-1 text-xs text-muted-foreground">
             <Link2 className="h-3 w-3" /> Match each item on the left with its description.
           </p>
-          {pairs.map(([left]) => (
-            <div
-              key={left}
-              className="grid grid-cols-1 items-center gap-2 rounded-xl border border-border/70 bg-card/60 p-3 sm:grid-cols-2"
-            >
-              <span className="text-sm font-semibold">{left}</span>
-              <Select
-                value={given[left] || ""}
-                onValueChange={(v) => onChange({ ...given, [left]: v })}
+          {pairs.map(([left]) => {
+            const chosen = given[left] || "";
+            return (
+              <div
+                key={left}
+                className={cn(
+                  "grid grid-cols-1 items-center gap-2 rounded-xl border p-3 transition-colors sm:grid-cols-2",
+                  chosen ? "border-primary/30 bg-primary/[0.04]" : "border-border/70 bg-card/60",
+                )}
               >
-                <SelectTrigger>
-                  <SelectValue placeholder="Choose an answer…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {rights.map((r) => (
-                    <SelectItem key={r} value={r} disabled={used.has(r) && given[left] !== r}>
-                      {r}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          ))}
+                <span className="text-sm font-semibold">{left}</span>
+                <div className="flex items-center gap-1.5">
+                  <Select
+                    value={chosen}
+                    onValueChange={(v) =>
+                      onChange(assignMatch(given, left, v === MATCH_NONE ? "" : v))
+                    }
+                  >
+                    <SelectTrigger
+                      aria-label={`Description for ${left}`}
+                      className={cn(
+                        "min-w-0 flex-1",
+                        chosen && "border-primary/40 bg-background font-medium",
+                      )}
+                    >
+                      <SelectValue placeholder="Choose an answer…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {rights.map((r) => (
+                        <SelectItem key={r} value={r}>
+                          {r}
+                        </SelectItem>
+                      ))}
+                      {chosen && (
+                        <SelectItem value={MATCH_NONE} className="text-muted-foreground">
+                          <span className="flex items-center gap-1.5">
+                            <X className="h-3 w-3" /> Clear answer
+                          </span>
+                        </SelectItem>
+                      )}
+                    </SelectContent>
+                  </Select>
+                  {chosen && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label={`Clear answer for ${left}`}
+                      title="Clear answer"
+                      className="h-11 w-9 shrink-0 text-muted-foreground hover:text-destructive"
+                      onClick={() => onChange(assignMatch(given, left, ""))}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+          <p className="text-[11px] text-muted-foreground">
+            You can change any pairing until you submit. Picking a description another item already
+            holds swaps the two.
+          </p>
         </div>
       );
     }
