@@ -223,7 +223,9 @@ function ExamLiveCard({
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-[11px] tabular-nums text-muted-foreground">
-                  {s.answeredCount}/{s.questionCount}
+                  {s.answeredCount === null
+                    ? `—/${s.questionCount}`
+                    : `${s.answeredCount}/${s.questionCount}`}
                 </span>
                 <Button
                   size="sm"

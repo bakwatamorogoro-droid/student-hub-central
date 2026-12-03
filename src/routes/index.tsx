@@ -25,9 +25,12 @@ import { DashboardActionCard } from "@/components/DashboardActionCard";
 import { AnnouncementBanner } from "@/components/AnnouncementBanner";
 import { Odometer } from "@/components/Odometer";
 import { ExamHistoryTicker } from "@/components/ExamHistoryTicker";
+import { TrendingTests } from "@/components/TrendingTests";
 import { CountTicker, type TickerFrame } from "@/components/CountTicker";
 import { testCategory, TEST_NUMBERS } from "@/lib/examCatalog";
 import { buildExamHistory, type ExamHistoryEntry, type HistoryExam } from "@/lib/examHistory";
+import { buildTrending, type TrendingEntry } from "@/lib/examTrending";
+import { loadTakerCounts } from "@/lib/takerCounts";
 
 export const Route = createFileRoute("/")({
   component: Index,
@@ -58,6 +61,11 @@ function Index() {
   const [stats, setStats] = useState({ students: 0, submissions: 0, visitsToday: 0 });
   const [testStats, setTestStats] = useState<TestStat[]>([]);
   const [history, setHistory] = useState<ExamHistoryEntry[]>([]);
+  const [trending, setTrending] = useState<{ entries: TrendingEntry[]; total: number }>({
+    entries: [],
+    total: 0,
+  });
+  const [trendingLoading, setTrendingLoading] = useState(true);
   const [vis, setVis] = useState<StatVisibility>({
     showSubmissions: true,
     showTest1: true,
@@ -128,43 +136,33 @@ function Index() {
       setStats({ students: s.count || 0, submissions: sub.count || 0, visitsToday: v.count || 0 });
 
       const exams = (ex.data || []) as (HistoryExam & { test_number: number | null })[];
+
+      // One aggregate for every exam, instead of a `count` request per exam. The
+      // old loop was fine for three papers and would have been fifty round trips
+      // after a semester's scheduling — on the page every visitor opens first.
+      const { counts: countsByExam, ok: countsOk } = await loadTakerCounts(exams.map((e) => e.id));
+      setTrendingLoading(false);
+      if (countsOk) setTrending(buildTrending(exams, countsByExam));
+
       // Only keys are stored here: translating inside this one-shot effect would
       // freeze the label to whichever language was active on first paint.
       const groups: { key: string; labelKey: string }[] = [
         ...TEST_NUMBERS.map((n) => ({ key: `test${n}`, labelKey: `test_${n}` })),
         { key: "others", labelKey: "test_other" },
       ];
-      const results = await Promise.all(
-        groups.map(async (g) => {
-          // Filed by the admin's `test_number`, with the title only as a fallback,
-          // so a Test 1 named "MAJARIO" counts as Test 1 here too.
-          const ids = exams.filter((e) => testCategory(e) === g.key).map((e) => e.id);
-          if (ids.length === 0) return { ...g, count: 0 };
-          const { count } = await supabase
-            .from("submissions")
-            .select("id", { count: "exact", head: true })
-            .in("exam_id", ids)
-            .not("submitted_at", "is", null);
-          return { ...g, count: count || 0 };
-        }),
-      );
-      setTestStats(results);
+      // Per-test totals come from the same counts, so this costs no extra request.
+      // Filed by the admin's `test_number`, with the title only as a fallback, so
+      // a Test 1 named "MAJARIO" counts as Test 1 here too.
+      const results = groups.map((g) => ({
+        ...g,
+        count: exams
+          .filter((e) => testCategory(e) === g.key)
+          .reduce((sum, e) => sum + (countsByExam[e.id] ?? 0), 0),
+      }));
+      // A failed count must not repaint every card as "0" — keep what is shown.
+      if (countsOk) setTestStats(results);
 
-      // One head-count per exam for the history ticker: a handful of requests
-      // that return only a count header, instead of the ~2,500 submission rows
-      // a full fetch would pull down to count them here.
-      const countsByExam: Record<string, number> = {};
-      await Promise.all(
-        exams.map(async (exam) => {
-          const { count } = await supabase
-            .from("submissions")
-            .select("id", { count: "exact", head: true })
-            .eq("exam_id", exam.id)
-            .not("submitted_at", "is", null);
-          countsByExam[exam.id] = count || 0;
-        }),
-      );
-      setHistory(buildExamHistory(exams, countsByExam));
+      if (countsOk) setHistory(buildExamHistory(exams, countsByExam));
     })();
   }, []);
 
@@ -387,6 +385,12 @@ function Index() {
             </Link>
           </div>
         </section>
+
+        <TrendingTests
+          entries={trending.entries}
+          total={trending.total}
+          loading={trendingLoading}
+        />
       </main>
     </div>
   );

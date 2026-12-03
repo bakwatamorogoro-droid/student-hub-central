@@ -150,3 +150,53 @@ test("several students are counted separately", () => {
   const out = buildLiveExams(fenced, rows, counts);
   assert.equal(out[0].outsideCount, 2);
 });
+
+test("a finished count from the aggregate is used when only live rows are passed", () => {
+  // The panel no longer fetches handed-in papers, so the "12 of 140" total has to
+  // arrive from outside. Without this the panel would report 0 finished.
+  const out = buildLiveExams(exams, [row()], counts, Date.now(), { e1: 12 });
+  assert.equal(out[0].live.length, 1);
+  assert.equal(out[0].submittedCount, 12);
+});
+
+test("a missing count for an exam is zero rather than NaN", () => {
+  const out = buildLiveExams(exams, [row()], counts, Date.now(), {});
+  assert.equal(out[0].submittedCount, 0);
+  assert.ok(Number.isFinite(out[0].submittedCount));
+});
+
+test("a nonsense count cannot make the panel report a negative or fractional total", () => {
+  const out = buildLiveExams(exams, [row()], counts, Date.now(), {
+    e1: Number.NaN,
+  } as Record<string, number>);
+  assert.equal(out[0].submittedCount, 0);
+});
+
+test("the aggregate never lowers a count the rows themselves proved", () => {
+  // A caller that passes the full row set must keep its own tally: the aggregate
+  // is a floor, not an override, or a lagging aggregate would hide a finished paper.
+  const submitted = row({ submitted_at: new Date().toISOString() });
+  const out = buildLiveExams(exams, [submitted], counts, Date.now(), { e1: 0 });
+  assert.equal(out[0].submittedCount, 1);
+});
+
+test("an answered count with no answers blob is unknown, not zero", () => {
+  // The generated column is absent on a database that has not run the migration.
+  // Reporting 0 would tell the teacher every student has written nothing.
+  const bare = row();
+  delete bare.answers;
+  const out = buildLiveExams(exams, [bare], counts);
+  assert.equal(out[0].live[0].answeredCount, null);
+});
+
+test("a supplied answered_count is used and the blob is not needed", () => {
+  const bare = row({ answered_count: 3 });
+  delete bare.answers;
+  const out = buildLiveExams(exams, [bare], counts);
+  assert.equal(out[0].live[0].answeredCount, 3);
+});
+
+test("a negative answered_count cannot be shown as progress", () => {
+  const out = buildLiveExams(exams, [row({ answered_count: -4 })], counts);
+  assert.equal(out[0].live[0].answeredCount, 0);
+});

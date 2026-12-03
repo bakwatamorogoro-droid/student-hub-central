@@ -80,7 +80,7 @@ import {
 } from "@/lib/proctorFaces";
 import { monitorAudio, talkingShare, type AudioVerdict } from "@/lib/proctorAudio";
 import { storageGet, storageRemove, storageSet } from "@/lib/safe-storage";
-import { touchSubmission, writeLiveLocation } from "@/lib/liveExamsApi";
+import { HEARTBEAT_MS, touchSubmission, writeLiveLocation } from "@/lib/liveExamsApi";
 import {
   earliestDeadline,
   formatEatFull,
@@ -667,7 +667,7 @@ function ExamPage() {
   useEffect(() => {
     if (!started || !submissionId) return;
     void touchSubmission(submissionId);
-    const timer = setInterval(() => void touchSubmission(submissionId), 30000);
+    const timer = setInterval(() => void touchSubmission(submissionId), HEARTBEAT_MS);
     return () => clearInterval(timer);
   }, [started, submissionId]);
 
