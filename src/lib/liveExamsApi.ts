@@ -83,7 +83,8 @@ async function fetchSubmissionRows(ids: string[]): Promise<SubmissionRow[]> {
   let columns = [...base, ...optional];
   const all: SubmissionRow[] = [];
 
-  for (let attempt = 0; attempt <= optional.length; attempt++) {
+  // One pass per droppable column, plus the pass that finally succeeds.
+  for (let attempt = 0; attempt <= optional.length + 1; attempt++) {
     all.length = 0;
     let retryWanted = false;
 
@@ -100,6 +101,14 @@ async function fetchSubmissionRows(ids: string[]): Promise<SubmissionRow[]> {
         .range(from, from + PAGE_SIZE - 1);
 
       if (error) {
+        // A missing optional column is expected on an un-migrated database and is
+        // dropped silently. A broken embed is not: it would empty the panel, so it
+        // falls back to the name lookup below instead.
+        if (namesColumn(error, "students")) {
+          columns = columns.filter((c) => c !== "students(full_name)");
+          retryWanted = true;
+          break;
+        }
         const missing = optional.find((c) => columns.includes(c) && namesColumn(error, c));
         // Not a missing optional column: nothing to salvage by retrying.
         if (!missing) return all;
@@ -269,21 +278,47 @@ export async function forceSubmitSubmission(submissionId: string): Promise<boole
 export const HEARTBEAT_MS = 60_000;
 
 /**
- * Tells the teacher's live panel this browser is still on the page.
+ * The heartbeat: "this page is still open", plus how far the student has got.
  *
  * Skips the write while the tab is hidden: a student who switched apps is not
  * writing, and the panel already shows a quiet tab as "kimya" after 90 seconds —
  * which is the honest reading. This removes the heartbeat from every phone in a
  * pocket, the largest single source of writes during a paper.
+ *
+ * The count travels with the heartbeat because the panel's progress bar cannot
+ * be built from the database alone: `answers` is written as `{}` when the paper
+ * opens and in full only at submit, so between those two moments the row knows
+ * nothing. One small integer per beat is what makes the teacher's "7/20" true
+ * instead of a permanent zero.
+ *
+ * `answered_count` arrives with `20261128090000_exam_capacity_10k.sql`. On a
+ * database without it the whole PATCH would be rejected — heartbeat included —
+ * so the count is dropped and the timestamp retried on its own.
  */
-export async function touchSubmission(submissionId: string): Promise<void> {
+export async function touchSubmission(
+  submissionId: string,
+  answeredCount?: number | null,
+): Promise<void> {
   if (typeof document !== "undefined" && document.hidden) return;
-  try {
-    await supabase
+
+  const send = (payload: Record<string, unknown>) =>
+    supabase
       .from("submissions")
-      .update({ last_seen_at: new Date().toISOString() })
+      .update(payload as never)
       .eq("id", submissionId)
       .is("submitted_at", null);
+
+  const stamp = new Date().toISOString();
+  const payload: Record<string, unknown> = { last_seen_at: stamp };
+  if (typeof answeredCount === "number" && Number.isFinite(answeredCount)) {
+    payload.answered_count = Math.max(0, Math.round(answeredCount));
+  }
+
+  try {
+    const { error } = await send(payload);
+    if (!error || !("answered_count" in payload)) return;
+    if (!/answered_count/i.test(error.message ?? "")) return;
+    await send({ last_seen_at: stamp });
   } catch {
     /* heartbeat is optional */
   }

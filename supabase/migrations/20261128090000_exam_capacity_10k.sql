@@ -87,16 +87,21 @@ GRANT EXECUTE ON FUNCTION public.exam_taker_counts() TO anon, authenticated;
 -- by downloading the whole `answers` JSON of every sitter — 6.9 KB each. This
 -- column holds just the count.
 --
--- It is a trigger-maintained column rather than `GENERATED ALWAYS AS (...)`,
+-- The app writes it on each heartbeat (`touchSubmission`), because `answers` is
+-- `{}` until the paper is handed in: the row would otherwise have nothing to
+-- count. A trigger keeps it right for writes that bypass the heartbeat — the
+-- submit upsert, an admin edit — so the two paths cannot disagree.
+--
+-- The trigger has to be a trigger rather than `GENERATED ALWAYS AS (...)`,
 -- because Postgres refuses both a subquery and a set-returning function
--- (`jsonb_each`) in a generation expression — the generated form is simply not
--- expressible for "count the non-empty keys of an object".
+-- (`jsonb_each`) in a generation expression; the generated form cannot express
+-- "count the non-empty keys of an object".
 
 ALTER TABLE public.submissions
   ADD COLUMN IF NOT EXISTS answered_count integer;
 
 COMMENT ON COLUMN public.submissions.answered_count IS
-  'Questions with a non-empty answer. Maintained by a trigger from `answers`.';
+  'Questions with a non-empty answer. Written by the client heartbeat, refreshed by trigger from `answers`.';
 
 CREATE OR REPLACE FUNCTION public.submissions_set_answered_count()
 RETURNS trigger
@@ -123,6 +128,11 @@ CREATE TRIGGER submissions_answered_count
   BEFORE INSERT OR UPDATE OF answers ON public.submissions
   FOR EACH ROW
   EXECUTE FUNCTION public.submissions_set_answered_count();
+
+-- Note on the two writers: the heartbeat PATCHes `last_seen_at` and
+-- `answered_count` without naming `answers`, so this trigger does not fire and the
+-- client's count stands. The submit upsert does write `answers`, so the trigger
+-- takes over there and the number can never be stale after a paper is handed in.
 
 -- Fill the existing rows once, so the panel is right before anyone writes again.
 UPDATE public.submissions

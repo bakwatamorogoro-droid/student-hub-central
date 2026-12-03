@@ -663,11 +663,20 @@ function ExamPage() {
     );
   };
 
-  // Heartbeat: tells the teacher's live panel this browser is still on the page.
+  // Heartbeat: tells the teacher's live panel this browser is still on the page,
+  // and how many questions have an answer. The count is read from a ref so the
+  // interval is not torn down and rebuilt on every keystroke.
+  const answeredCountRef = useRef(0);
+  useEffect(() => {
+    answeredCountRef.current = questions.filter((q) => isAnswered(answers[q.id])).length;
+  }, [answers, questions]);
   useEffect(() => {
     if (!started || !submissionId) return;
-    void touchSubmission(submissionId);
-    const timer = setInterval(() => void touchSubmission(submissionId), HEARTBEAT_MS);
+    void touchSubmission(submissionId, answeredCountRef.current);
+    const timer = setInterval(
+      () => void touchSubmission(submissionId, answeredCountRef.current),
+      HEARTBEAT_MS,
+    );
     return () => clearInterval(timer);
   }, [started, submissionId]);
 
