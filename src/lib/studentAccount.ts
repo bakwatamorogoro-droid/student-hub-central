@@ -1,6 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { getDeviceId } from "@/lib/device-id";
-import { canonicalRegNo } from "@/lib/regNo";
+import { canonicalRegNo, pickStudentByRegNo, regNoSerial } from "@/lib/regNo";
 import { deriveVerificationCode } from "@/lib/verificationCode";
 import { z } from "zod";
 import {
@@ -130,22 +130,40 @@ function escapeLike(input: string): string {
   return input.replace(/[%_\\]/g, "");
 }
 
+/**
+ * Resolves a Reg Namba to one student.
+ *
+ * `students.reg_no` carries a trailing space on the imported cohort and some rows
+ * put a space after the year, so the exact `ilike` this used to run matched
+ * nothing — which is how a student with the right phone number was told it did
+ * not match. The search is a substring match now, and the choice between rows is
+ * made on the canonical number (`pickStudentByRegNo`).
+ */
 async function findStudent(regNoInput: string): Promise<StudentRow | null> {
   const regNo = regNoInput.trim();
   if (regNo.length < 3) return null;
 
-  const { data, error } = await supabase
-    .from("students")
-    .select(
-      "id, reg_no, full_name, phone, semina, student_group, course, study_year, academic_year",
-    )
-    .ilike("reg_no", escapeLike(regNo))
-    .limit(5);
-  if (error || !data) return null;
+  const search = async (term: string): Promise<StudentRow[]> => {
+    const { data, error } = await supabase
+      .from("students")
+      .select(
+        "id, reg_no, full_name, phone, semina, student_group, course, study_year, academic_year",
+      )
+      .ilike("reg_no", `%${escapeLike(term)}%`)
+      .limit(50);
+    if (error || !data) return [];
+    return data as StudentRow[];
+  };
 
-  const wanted = regNo.toUpperCase();
-  const exact = (data as StudentRow[]).find((s) => s.reg_no.trim().toUpperCase() === wanted);
-  return exact ?? (data as StudentRow[])[0] ?? null;
+  const rows = await search(regNo);
+  const found = pickStudentByRegNo(rows, regNo);
+  if (found || rows.length > 0) return found;
+
+  // Nothing contained the typed spelling, so try the serial alone: that is what
+  // a number stored with a different separator still has in common.
+  const serial = regNoSerial(regNo);
+  if (!serial || serial === regNo) return null;
+  return pickStudentByRegNo(await search(serial), regNo);
 }
 
 async function readPinRow(studentId: string): Promise<{ id: string; payload: PinPayload } | null> {

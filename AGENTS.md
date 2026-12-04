@@ -435,6 +435,10 @@ Two details that cost time:
   trigger keeps showing the old description after a clear even though the answer is gone.
 - Do not put extra markup inside `SelectItem`: the wrapper renders children through
   `SelectItemText`, so a hint like "(held by Salat)" leaks into the trigger text.
+- `SelectContent` must cap its **width** as well as its height
+  (`max-w-(--radix-select-content-available-width)`). Without it the popper is as wide as
+  its longest option, and a phone — where the descriptions are long sentences — showed
+  only the left half of every choice. Desktop never noticed because there is room.
 
 Editing is inherently pre-submit. `doSubmit` navigates to `/results`, and the review screen
 renders answers as text, so there is nothing to edit afterwards — no extra lock is needed.
@@ -831,6 +835,13 @@ this safe to ship against a table where almost nobody has a PIN yet (2 of ~1,572
 - The gate is skipped when the student has no PIN row (`studentHasPin`), and
   `app_settings.results_require_pin` turns it off wholesale. So enabling the feature cannot
   lock out the ~1,570 students who have not claimed one.
+
+A student whose row carries the roster's trailing space (`"MUM2025-04-14106 "`) was told
+their own phone number did not match: `findStudent` in `studentAccount.ts` ran an **exact**
+`ilike`, and the trailing space made it find nobody. It now searches the substring and picks
+the row by `pickStudentByRegNo` (canonical comparison), falling back to the number's serial
+when the stored separators differ. `findStudentsByQuery` uses the same serial search, so the
+first step of `/results` agrees with the second.
 
 ### The exam-area columns may not exist yet
 
@@ -2549,3 +2560,61 @@ Two related traps:
 - `PUT /storage/v1/object/...` replaces the object body with whatever is in the
   request. Use `POST` with `x-upsert: true` to replace a file, and never send a
   JSON metadata body to the object endpoint — it will overwrite the bytes.
+
+## "Imefungwa" on a phone whose clock is wrong (the exam window)
+
+A student reported an open paper showing "Imefungwa" and refusing to start, on one
+phone only. The cause is not the database: the card and the exam page decided the
+window by comparing `start_time`/`end_time` — stamped by Postgres — against
+`Date.now()` on the device. A hand-set clock, or automatic time that has been
+failing, is hours out on a lot of cheap Android phones, and an hour out is enough
+to hide a paper that is open.
+
+`src/lib/serverClock.ts` fixes the basis, not the symptom:
+
+- `/api/time` (Vercel edge function) answers `{ now }` with the runtime's clock,
+  which is the same clock Postgres writes with. It is `no-store`; a cached answer
+  would keep handing back a stale moment.
+- `clockOffsetFrom(serverNow, sentAt, receivedAt)` halves the round trip: the
+  server stamped its answer somewhere between the request leaving and the reply
+  arriving, so the midpoint is the least wrong estimate. Unit-tested in
+  `src/lib/serverClock.test.ts`.
+- `serverNow()` is `Date.now() + offset`. Use it wherever a **moment** is compared
+  (phases, windows). Never for a **span**: the student's own countdown is
+  `startedAt + duration`, which is unaffected by either clock.
+- `useServerClock()` syncs once per page and re-renders every subscriber when the
+  reading lands. Put the returned offset in the effect's dependencies. Without
+  that, a card that guessed "ended" from the phone's clock keeps that answer
+  forever — `nextTickDelay` returns `null` for a closed window, so no tick ever
+  wakes it up.
+- A failed sync leaves the offset at 0 and is retried after 30 s, so a dev server
+  without `/api` behaves exactly as before.
+
+Where the window and the device are mixed, convert once and stay in one basis:
+`exam.$examId.tsx` computes `windowEnd = new Date(windowEndsAt).getTime() -
+clockOffset` and compares it with `Date.now()`, because the duration countdown
+already runs on the device.
+
+### The refresh control in the active exam
+
+The header has a refresh button that re-syncs the clock and re-reads the paper
+(`loadPaper({ restoreAnswers: false })`). It exists because the alternative a
+student reaches for is a page reload, and on a phone that reload costs the camera
+permission prompt and the fullscreen lock. Two rules for it:
+
+- Never restore answers on a refresh. The autosaved copy matches memory except in
+  the seconds between a keystroke and the save, and those are the seconds a
+  student would lose.
+- Never reset `timeLeft` on a refresh. Snapping a running countdown back to the
+  full duration also re-arms the auto-submit guard (`left === 0 && prev > 0`).
+
+### The exam page layout is built for a 320 px phone
+
+The header is `h-14` plus a 4 px progress line, and the sticky progress card sits
+at `top-[3.75rem]` to clear it. Below `sm`, the two actions that matter (Hakiki,
+Tuma) are a fixed bottom bar, and the container carries `pb-24` so the last card
+is not hidden behind it. `env(safe-area-inset-*)` keeps both clear of a notch.
+Verified with a probe at 320x568, 360x640 and 414x896: no horizontal overflow and
+the bar's bottom edge equals the viewport height. `.screen-min` (in
+`src/styles.css`) is the `100vh` -> `100dvh` pair; the two rules must stay
+separate for the reason documented on `.dialog-fit-viewport`.

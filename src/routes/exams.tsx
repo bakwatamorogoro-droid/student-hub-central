@@ -43,6 +43,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { ExamCardSkeleton } from "@/components/ExamCardSkeleton";
 import { ExamCard } from "@/components/ExamCard";
 import { examRank, examTiming } from "@/lib/examTiming";
+import { serverNow, syncServerClock, useServerClock } from "@/lib/serverClock";
 import { NO_EXAMS_IMAGE } from "@/lib/mediaAssets";
 import { useI18n } from "@/lib/i18n";
 
@@ -156,7 +157,9 @@ function ExamsPage() {
   // Exams come back newest-first by `created_at`, which put a test that closed
   // last month above the one open this minute. Order by what the student can act
   // on: open first, then the next to open (soonest first), then closed.
-  const nowMs = Date.now();
+  // The server's clock, corrected for a phone whose own time is wrong.
+  useServerClock();
+  const nowMs = serverNow();
   const sortedExams = [...filteredExams].sort((a, b) => {
     const ta = examTiming(a.start_time, a.end_time, nowMs);
     const tb = examTiming(b.start_time, b.end_time, nowMs);
@@ -263,7 +266,12 @@ function ExamsPage() {
               variant="outline"
               size="icon"
               className="h-9 w-9 shrink-0 rounded-xl"
-              onClick={() => void loadExams()}
+              onClick={() => {
+                // Re-measure the clock first: the reason a student presses this is
+                // usually that the list disagrees with the hall about whether the
+                // paper is open, and re-fetching alone would keep the wrong answer.
+                void syncServerClock(true).then(() => loadExams());
+              }}
               disabled={loadingExams}
               aria-label={t("exams_refresh")}
               title={t("exams_refresh")}

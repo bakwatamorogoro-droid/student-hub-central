@@ -1,6 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canonicalRegNo, displayRegNo, groupByRegNo, isUsableRegNo, sameRegNo } from "./regNo.ts";
+import {
+  canonicalRegNo,
+  displayRegNo,
+  groupByRegNo,
+  isUsableRegNo,
+  pickStudentByRegNo,
+  regNoSerial,
+  sameRegNo,
+} from "./regNo.ts";
 
 test("the three spellings the roster really carries collapse to one number", () => {
   const a = "MUM2025-04-15805";
@@ -77,4 +85,41 @@ test("rows with no usable number are left out rather than grouped together", () 
     groupByRegNo(rows, (r) => r.reg_no),
     [],
   );
+});
+
+test("a typed number finds the row that stores it with a trailing space", () => {
+  const rows = [
+    { id: "other", reg_no: "MUM2025-04-14107 " },
+    { id: "mine", reg_no: "MUM2025-04-14106 " },
+  ];
+  assert.equal(pickStudentByRegNo(rows, "MUM2025-04-14106")?.id, "mine");
+  assert.equal(pickStudentByRegNo(rows, "mum2025-04-14106")?.id, "mine");
+  assert.equal(pickStudentByRegNo(rows, "MUM2025 -04-14106")?.id, "mine");
+});
+
+test("a partial number resolves only when it names one student", () => {
+  const one = [{ id: "mine", reg_no: "MUM2025-04-14106 " }];
+  assert.equal(pickStudentByRegNo(one, "14106")?.id, "mine");
+
+  const many = [
+    { id: "a", reg_no: "MUM2025-04-14106 " },
+    { id: "b", reg_no: "MUM2025-04-141060" },
+  ];
+  assert.equal(pickStudentByRegNo(many, "14106"), null);
+});
+
+test("no number and no rows name nobody", () => {
+  assert.equal(pickStudentByRegNo([{ id: "a", reg_no: "MUM2025-04-14106 " }], ""), null);
+  assert.equal(pickStudentByRegNo([], "MUM2025-04-14106"), null);
+});
+
+test("the serial is what every spelling of a number has in common", () => {
+  assert.equal(regNoSerial("MUM2025-04-14106"), "14106");
+  assert.equal(regNoSerial("MUM2025-04-14106 "), "14106");
+  assert.equal(regNoSerial("MUM2025 -04-14106"), "14106");
+  assert.equal(regNoSerial("mum2025_04_14106"), "14106");
+  // A short run of digits is not a serial to search on.
+  assert.equal(regNoSerial("MUM2025-04"), null);
+  assert.equal(regNoSerial("MUM"), null);
+  assert.equal(regNoSerial(""), null);
 });
