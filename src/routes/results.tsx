@@ -262,7 +262,9 @@ function ResultsPage() {
     if (results.length > 1) {
       setStudent(null);
       setMatches(results);
-      setPhoneInput("");
+      // The number the student already typed is kept: it is what they will be
+      // asked for again after picking themselves, and wiping it made a student
+      // with a duplicated roster row type it twice.
       toast.info(`Tumepata ${results.length} wanafunzi — chagua wewe ni nani.`);
       return;
     }
@@ -276,7 +278,14 @@ function ResultsPage() {
       return;
     }
     setPinBusy(true);
-    const res = await verifyStudentByPhone(s.reg_no, phone);
+    let res: Awaited<ReturnType<typeof verifyStudentByPhone>>;
+    try {
+      res = await verifyStudentByPhone(s.reg_no, phone);
+    } catch {
+      setPinBusy(false);
+      setPinError("Imeshindikana kuthibitisha. Angalia mtandao kisha ujaribu tena.");
+      return;
+    }
     setPinBusy(false);
     if (!res.ok) {
       setStudent(s);
@@ -304,7 +313,14 @@ function ResultsPage() {
     }
     setPinBusy(true);
     setPinError("");
-    const res = await verifyStudentByPhone(student.reg_no, phoneInput.trim());
+    let res: Awaited<ReturnType<typeof verifyStudentByPhone>>;
+    try {
+      res = await verifyStudentByPhone(student.reg_no, phoneInput.trim());
+    } catch {
+      setPinBusy(false);
+      setPinError("Imeshindikana kuthibitisha. Angalia mtandao kisha ujaribu tena.");
+      return;
+    }
     setPinBusy(false);
     if (!res.ok) {
       setPinError(

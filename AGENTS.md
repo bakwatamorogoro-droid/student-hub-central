@@ -435,6 +435,10 @@ Two details that cost time:
   trigger keeps showing the old description after a clear even though the answer is gone.
 - Do not put extra markup inside `SelectItem`: the wrapper renders children through
   `SelectItemText`, so a hint like "(held by Salat)" leaks into the trigger text.
+- `SelectContent` must cap its **width** as well as its height
+  (`max-w-(--radix-select-content-available-width)`). Without it the popper is as wide as
+  its longest option, and a phone — where the descriptions are long sentences — showed
+  only the left half of every choice. Desktop never noticed because there is room.
 
 Editing is inherently pre-submit. `doSubmit` navigates to `/results`, and the review screen
 renders answers as text, so there is nothing to edit afterwards — no extra lock is needed.
@@ -831,6 +835,13 @@ this safe to ship against a table where almost nobody has a PIN yet (2 of ~1,572
 - The gate is skipped when the student has no PIN row (`studentHasPin`), and
   `app_settings.results_require_pin` turns it off wholesale. So enabling the feature cannot
   lock out the ~1,570 students who have not claimed one.
+
+A student whose row carries the roster's trailing space (`"MUM2025-04-14106 "`) was told
+their own phone number did not match: `findStudent` in `studentAccount.ts` ran an **exact**
+`ilike`, and the trailing space made it find nobody. It now searches the substring and picks
+the row by `pickStudentByRegNo` (canonical comparison), falling back to the number's serial
+when the stored separators differ. `findStudentsByQuery` uses the same serial search, so the
+first step of `/results` agrees with the second.
 
 ### The exam-area columns may not exist yet
 

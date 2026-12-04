@@ -1378,14 +1378,14 @@ function ExamPage() {
     );
   }
 
-  function isAnswered = (a: any) => {
+  const isAnswered = (a: any) => {
     if (a === undefined || a === null || a === "") return false;
     if (typeof a === "object") return Object.keys(a).length > 0;
     return true;
   };
-  function answeredCount = questions.filter((q) => isAnswered(answers[q.id])).length;
-  function unansweredCount = questions.length - answeredCount;
-  function unansweredNumbers = questions
+  const answeredCount = questions.filter((q) => isAnswered(answers[q.id])).length;
+  const unansweredCount = questions.length - answeredCount;
+  const unansweredNumbers = questions
     .map((q, i) => (isAnswered(answers[q.id]) ? null : i + 1))
     .filter((n): n is number => n !== null);
 

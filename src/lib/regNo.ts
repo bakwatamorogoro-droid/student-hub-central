@@ -76,6 +76,42 @@ export type RegNoGroup<T> = {
 };
 
 /**
+ * The serial at the end of a registration number (`MUM2025-04-14106` → `14106`).
+ *
+ * It is the part every stored spelling of the same number agrees on, so it is
+ * what a database search can match on when the separators differ. A number with
+ * no serial of four digits or more has none, and callers fall back to the whole
+ * value.
+ */
+export function regNoSerial(raw: string | null | undefined): string | null {
+  return (
+    String(raw ?? "")
+      .trim()
+      .match(/(\d{4,})\D*$/)?.[1] ?? null
+  );
+}
+
+/**
+ * The single row a registration number names, or null when it names none or many.
+ *
+ * The comparison is canonical, because the stored spellings vary — a trailing
+ * space, a space after the year — and an exact string match on those silently
+ * finds nobody. A number that is not exact is accepted only when it leaves one
+ * candidate, so typing the last digits still works while a stray serial cannot
+ * open someone else's record.
+ */
+export function pickStudentByRegNo<T extends { reg_no?: string | null }>(
+  rows: readonly T[],
+  regNo: string | null | undefined,
+): T | null {
+  const wanted = canonicalRegNo(regNo);
+  if (!wanted) return null;
+  const exact = rows.find((row) => canonicalRegNo(row.reg_no) === wanted);
+  if (exact) return exact;
+  return rows.length === 1 ? rows[0] : null;
+}
+
+/**
  * Groups rows that share a registration number, keeping only the groups that
  * really are duplicates (two or more rows, and a number we can trust).
  *
