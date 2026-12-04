@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import {
   Clock,
   Eye,
   MonitorSmartphone,
+  RefreshCw,
   Send,
   ShieldCheck,
   Loader2,
@@ -89,6 +90,7 @@ import {
 } from "@/lib/examDeadline";
 import { submitHold, type Hold } from "@/lib/submitHold";
 import { ExamClock } from "@/components/ExamClock";
+import { syncServerClock, useServerClock } from "@/lib/serverClock";
 import { ExamDeadlineBar } from "@/components/ExamDeadlineBar";
 import { ExamLocationLock, ExamLocationPill } from "@/components/ExamLocationLock";
 import { ExamPresenceBar } from "@/components/ExamPresenceBar";
@@ -154,6 +156,12 @@ function ExamPage() {
   const startedAtRef = useRef<Date>(new Date());
   const containerRef = useRef<HTMLDivElement>(null);
   const autosaveKey = `exam_autosave_${examId}`;
+  // The phone's clock cannot be trusted for "has the hall closed": it is set by
+  // hand on a lot of them, and an hour out is enough to hide an open paper. The
+  // offset comes from the server, and the deadline effect below converts the
+  // window into device time so one basis is used throughout.
+  const clockOffset = useServerClock();
+  const [refreshing, setRefreshing] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   // The submit gate. `autoSubmitIn` is the visible countdown: null is idle, a
   // number is the seconds left before the paper goes on its own. It lives in
@@ -208,12 +216,25 @@ function ExamPage() {
     null,
   );
 
-  useEffect(() => {
-    const load = async () => {
+  /**
+   * Loads the paper: who is sitting it, the exam row, the fence, the questions.
+   *
+   * Separate from the mount effect so the refresh control can run it again. A
+   * page reload is what a student reaches for when the screen disagrees with the
+   * hall, and on a phone that reload costs the camera permission prompt and the
+   * fullscreen lock — so refreshing here re-reads the data without dropping the
+   * proctoring session.
+   *
+   * `restoreAnswers` is false on a refresh: the autosaved copy is the same as
+   * what is in memory, except in the seconds between a keystroke and the save,
+   * and those are the seconds a student would lose.
+   */
+  const loadPaper = useCallback(
+    async ({ restoreAnswers }: { restoreAnswers: boolean }): Promise<boolean> => {
       const reg = storageGet("student_reg");
       if (!reg) {
         nav({ to: "/register" });
-        return;
+        return false;
       }
       const { data: s } = await supabase
         .from("students")
@@ -223,7 +244,7 @@ function ExamPage() {
       if (!s) {
         toast.error("Hujajisajili");
         nav({ to: "/register" });
-        return;
+        return false;
       }
       // Kifaa chochote kinaruhusiwa - hakuna kizuizi cha device
       setStudent(s);
@@ -231,7 +252,7 @@ function ExamPage() {
       if (!e) {
         toast.error("Mtihani haupo");
         nav({ to: "/exams" });
-        return;
+        return false;
       }
       // An unpublished test is hidden from students. Without this guard the list
       // hid it but a bookmarked URL still opened it, so a half-built paper could
@@ -239,10 +260,13 @@ function ExamPage() {
       if (!e.published) {
         toast.error("Mtihani huu haujachapishwa bado.");
         nav({ to: "/exams" });
-        return;
+        return false;
       }
       setExam(e);
-      setTimeLeft(e.duration_minutes * 60);
+      // Only the first load sets the clock. A refresh must not snap a running
+      // countdown back to the full duration for the second it takes the tick to
+      // correct it, and must not re-arm the auto-submit that already fired.
+      if (restoreAnswers) setTimeLeft(e.duration_minutes * 60);
       // The hall's closing time, if the paper has one. A paper published without
       // a window keeps its duration as the only limit, which is how every paper
       // behaved before this existed.
@@ -319,18 +343,44 @@ function ExamPage() {
       const all = qs || [];
       // In group-assignment mode, show ONLY the chosen question
       setQuestions(isAssignment ? all.filter((x: any) => x.id === pickedQid) : all);
-      if (!e.autosave_disabled) {
+      if (!e.autosave_disabled && restoreAnswers) {
         try {
           const saved = storageGet(autosaveKey);
           if (saved) setAnswers(JSON.parse(saved));
         } catch {}
       }
-    };
-    load();
+      return true;
+    },
+    [examId, nav, isAssignment, pickedQid, autosaveKey],
+  );
+
+  useEffect(() => {
+    void loadPaper({ restoreAnswers: true });
     return () => {
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
-  }, [examId, nav]);
+  }, [loadPaper]);
+
+  /**
+   * Re-reads the paper and the clock without reloading the page.
+   *
+   * The complaint this answers is "the exam says it is closed on my phone". Two
+   * things cause it: a phone whose clock is wrong, and a paper whose window the
+   * teacher has just changed. A reload fixes both but costs the camera prompt and
+   * the fullscreen lock on a phone, so the refresh does the work in place.
+   */
+  const refreshPaper = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await syncServerClock(true);
+      if (await loadPaper({ restoreAnswers: false })) toast.success("Imesasishwa");
+    } catch {
+      toast.error("Imeshindwa kusasisha. Angalia mtandao kisha ujaribu tena.");
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   // Autosave
   useEffect(() => {
@@ -885,7 +935,10 @@ function ExamPage() {
     // throttles timers to about once a minute, so a decremented counter would
     // hand back minutes the student no longer has.
     const durationEnd = startedAtRef.current.getTime() + exam.duration_minutes * 60_000;
-    const windowEnd = windowEndsAt ? new Date(windowEndsAt).getTime() : null;
+    // `windowEndsAt` is stamped by the server; the countdown runs on the device.
+    // Converting once keeps both in the same basis, so a phone that is an hour
+    // out neither believes the hall shut an hour ago nor counts down to it.
+    const windowEnd = windowEndsAt ? new Date(windowEndsAt).getTime() - clockOffset : null;
     // The paper ends at whichever limit arrives first. A student with an hour of
     // paper left but ten minutes of hall left has ten minutes, and the clock must
     // say so rather than counting down an hour that will never be used.
@@ -909,7 +962,7 @@ function ExamPage() {
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started, windowEndsAt]);
+  }, [started, windowEndsAt, clockOffset]);
 
   const setAns = (qid: string, v: any) => setAnswers((a) => ({ ...a, [qid]: v }));
 
@@ -1306,9 +1359,9 @@ function ExamPage() {
     const gpsBlocked = !!fence && areaVerdict?.status === "outside";
 
     return (
-      <div className="min-h-screen bg-gradient-to-br from-background via-background to-secondary/10">
+      <div className="screen-min bg-gradient-to-br from-background via-background to-secondary/10">
         <SiteHeader />
-        <main className="container mx-auto max-w-3xl space-y-5 px-4 py-8">
+        <main className="mx-auto w-full max-w-3xl space-y-5 px-3 py-6 sm:px-4 sm:py-8">
           <div className="relative overflow-hidden rounded-3xl border-2 border-primary/25 bg-gradient-to-br from-primary/12 via-card to-secondary/15 p-6 shadow-lg">
             <div className="pointer-events-none absolute -right-16 -top-16 h-48 w-48 rounded-full bg-primary/15 blur-3xl" />
             <div className="relative">
@@ -1392,18 +1445,47 @@ function ExamPage() {
   return (
     <div
       ref={containerRef}
-      className="min-h-screen bg-background select-none"
+      className="screen-min bg-background pb-24 select-none sm:pb-6"
       style={{ userSelect: "none" }}
     >
       {started && gate.locked && (
         <ExamLocationLock verdict={areaVerdict} onRetry={recheckLocation} retrying={rechecking} />
       )}
-      <div className="sticky top-0 z-50 bg-primary text-primary-foreground px-4 py-2 flex justify-between items-center shadow">
-        <span className="font-bold truncate">{exam.title}</span>
-        <div className="flex items-center gap-2">
+      {/* The bar the student looks at for the whole paper: where they are, how
+          long is left, and the one control that fixes a screen that disagrees
+          with the hall. `env(safe-area-inset-top)` keeps it clear of a notch. */}
+      <header
+        className="sticky top-0 z-50 bg-primary text-primary-foreground shadow-lg"
+        style={{ paddingTop: "env(safe-area-inset-top)" }}
+      >
+        <div className="mx-auto flex h-14 max-w-3xl items-center gap-2 px-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-bold leading-tight">{exam.title}</p>
+            <p className="text-[11px] font-medium text-primary-foreground/75">
+              {answeredCount}/{questions.length} zimejibiwa
+            </p>
+          </div>
           <ExamClock seconds={timeLeft} />
+          <button
+            type="button"
+            onClick={() => void refreshPaper()}
+            disabled={refreshing}
+            aria-label="Sasisha mtihani"
+            title="Sasisha mtihani"
+            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary-foreground/10 ring-1 ring-primary-foreground/25 transition active:scale-95 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+          </button>
         </div>
-      </div>
+        <div className="h-1 w-full bg-primary-foreground/20" aria-hidden="true">
+          <div
+            className="h-full bg-primary-foreground transition-[width] duration-500"
+            style={{
+              width: `${questions.length ? Math.round((answeredCount / questions.length) * 100) : 0}%`,
+            }}
+          />
+        </div>
+      </header>
 
       {started && (
         <ExamDeadlineBar
@@ -1414,13 +1496,16 @@ function ExamPage() {
         />
       )}
       {camOk && (
-        <div className="fixed bottom-4 right-4 z-50 space-y-1">
+        <div
+          className="fixed right-3 z-40 space-y-1"
+          style={{ bottom: "calc(5.5rem + env(safe-area-inset-bottom))" }}
+        >
           <video
             ref={videoRef}
             autoPlay
             muted
             playsInline
-            className={`h-24 w-32 rounded-lg border-2 bg-black object-cover ${
+            className={`h-20 w-24 rounded-lg border-2 bg-black object-cover sm:h-24 sm:w-32 ${
               camVerdict === "covered" ? "border-destructive" : "border-primary"
             }`}
           />
@@ -1516,7 +1601,7 @@ function ExamPage() {
           )}
         </div>
       )}
-      <main className="container mx-auto px-4 py-6 max-w-3xl space-y-4">
+      <main className="mx-auto w-full max-w-3xl space-y-4 px-3 py-4 sm:px-4 sm:py-6">
         {started && <ExamPresenceBar examId={examId} active={started} />}
         {/* What the camera sees, said out loud. The pill in the corner is easy to
             miss while writing, and these are the two things a student can still
@@ -1548,7 +1633,7 @@ function ExamPage() {
           </div>
         )}
         {!isAssignment && questions.length > 0 && (
-          <div className="sticky top-12 z-30 space-y-3 rounded-2xl border border-primary/20 bg-card/90 p-4 backdrop-blur">
+          <div className="sticky top-[3.75rem] z-30 space-y-3 rounded-2xl border border-primary/20 bg-card/95 p-3 shadow-sm backdrop-blur sm:p-4">
             <ExamProgress answered={answeredCount} total={questions.length} />
             <QuestionPalette
               items={questions.map((q) => ({ id: q.id, answered: isAnswered(answers[q.id]) }))}
@@ -1684,15 +1769,38 @@ function ExamPage() {
           </Card>
         )}
         {questions.map((q, i) => (
-          <Card key={q.id} id={`q-${q.id}`} className="scroll-mt-32">
-            <CardHeader>
-              <CardTitle className="text-base">
-                {isAssignment ? "Assignment question" : `Question ${i + 1}`}
-                {` (${q.points} ${q.points === 1 ? "mark" : "marks"})`}
+          <Card
+            key={q.id}
+            id={`q-${q.id}`}
+            className="scroll-mt-32 overflow-hidden rounded-2xl border-border/70 shadow-sm"
+          >
+            <CardHeader className="flex flex-row items-center gap-2.5 space-y-0 pb-2">
+              {/* The number is the thing a student looks for when the palette
+                  sends them here, so it is a target, not a word in a heading. */}
+              <span
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-black ${
+                  isAnswered(answers[q.id])
+                    ? "bg-emerald-500/15 text-emerald-600"
+                    : "bg-primary/12 text-primary"
+                }`}
+              >
+                {i + 1}
+              </span>
+              <CardTitle className="min-w-0 flex-1 truncate text-sm font-bold sm:text-base">
+                {isAssignment ? "Assignment question" : "Question"}
               </CardTitle>
+              <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                {q.points} {q.points === 1 ? "mark" : "marks"}
+              </span>
             </CardHeader>
             <CardContent>
-              <p className={isAssignment ? "mb-4 font-semibold text-base" : "mb-3 font-medium"}>
+              <p
+                className={
+                  isAssignment
+                    ? "mb-4 text-base font-semibold"
+                    : "mb-3 text-[15px] font-medium leading-relaxed sm:text-base"
+                }
+              >
                 {q.body}
               </p>
               {q.question_type === "short_answer" && isAssignment ? (
@@ -2038,6 +2146,45 @@ function ExamPage() {
           </DialogContent>
         </Dialog>
       </main>
+
+      {/* Phones only: the two actions that matter, within reach of a thumb
+          instead of a screenful of scrolling. `sm` keeps the desktop layout as
+          it was, where both buttons already sit at the end of the paper. */}
+      <div
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 backdrop-blur sm:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
+        <div className="flex items-center gap-2 px-3 py-2">
+          <span className="shrink-0 text-[11px] font-bold tabular-nums text-muted-foreground">
+            {answeredCount}/{questions.length}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setPreviewOpen(true)}
+            className="h-11 flex-1 rounded-xl text-sm"
+          >
+            <Eye className="mr-1.5 h-4 w-4" /> Hakiki
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              setAckOwn(false);
+              setAckUnanswered(false);
+              setConfirmOpen(true);
+            }}
+            disabled={submitting || !!hold}
+            className="h-11 flex-1 rounded-xl text-sm font-bold"
+          >
+            {submitting ? (
+              <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+            ) : (
+              <Send className="mr-1.5 h-4 w-4" />
+            )}
+            Tuma
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

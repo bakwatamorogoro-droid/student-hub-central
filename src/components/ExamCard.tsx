@@ -7,6 +7,7 @@ import {
   URGENT_MS,
   type ExamPhase,
 } from "@/lib/examTiming";
+import { serverNow, useServerClock } from "@/lib/serverClock";
 import { formatEat } from "@/lib/time";
 import { ArrowRight, CalendarClock, CheckCircle2, Clock, Timer } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -45,7 +46,7 @@ export type ExamCardProps = {
  * shown. A fixed one-second interval would re-render the card 10,800 times to
  * keep showing "saa 3", once for each card in the list.
  */
-function useNow(startMs: number | null, endMs: number | null): number | null {
+function useNow(startMs: number | null, endMs: number | null, clockOffset: number): number | null {
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
@@ -54,7 +55,9 @@ function useNow(startMs: number | null, endMs: number | null): number | null {
 
     const schedule = () => {
       if (stopped) return;
-      const t = Date.now();
+      // The server's clock, not the phone's: a hand-set phone is how an open
+      // paper gets announced as closed.
+      const t = serverNow();
       setNow(t);
 
       const delay = nextTickDelay(startMs, endMs, t);
@@ -68,7 +71,9 @@ function useNow(startMs: number | null, endMs: number | null): number | null {
       stopped = true;
       window.clearTimeout(id);
     };
-  }, [startMs, endMs]);
+    // `clockOffset` re-runs this when the measurement lands, so a card that
+    // guessed "ended" from the phone's clock is re-judged straight away.
+  }, [startMs, endMs, clockOffset]);
 
   return now;
 }
@@ -112,10 +117,11 @@ export function ExamCard({ exam, label, course, identified, onStart, index = 0 }
   const { t } = useI18n();
   const startMs = exam.start_time ? new Date(exam.start_time).getTime() : null;
   const endMs = exam.end_time ? new Date(exam.end_time).getTime() : null;
-  const now = useNow(startMs, endMs);
+  const clockOffset = useServerClock();
+  const now = useNow(startMs, endMs, clockOffset);
   // Before the first tick the clock is unknown, so judge the window from now:
   // a one-shot exam with no window must not be disabled on its first frame.
-  const timing = examTiming(exam.start_time, exam.end_time, now ?? Date.now());
+  const timing = examTiming(exam.start_time, exam.end_time, now ?? serverNow());
   const tone = PHASE_TONE[timing.phase];
 
   const startsAt = formatEat(exam.start_time);

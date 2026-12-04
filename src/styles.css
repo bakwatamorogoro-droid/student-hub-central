@@ -821,6 +821,28 @@
 }
 
 /*
+ * A page that fills the screen the phone actually has.
+ *
+ * Same reasoning as `.dialog-fit-viewport`, in the other direction: `100vh` is
+ * the tallest the viewport ever gets, so on a phone whose address bar is showing
+ * the page is taller than the screen and the last row of content sits under the
+ * browser chrome. The exam page is where that hurt — the submit row was below
+ * the fold on small Androids.
+ *
+ * Two rules, never one block: the minifier would drop the `vh` line and leave a
+ * browser without `dvh` support with no `min-height` at all.
+ */
+.screen-min {
+  min-height: 100vh;
+}
+
+@supports (min-height: 100dvh) {
+  .screen-min {
+    min-height: 100dvh;
+  }
+}
+
+/*
  * Gradients on engines that cannot interpolate in `oklab`.
  *
  * Tailwind 4 writes a gradient direction as `to right in oklab`. The
