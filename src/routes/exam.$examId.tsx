@@ -109,6 +109,20 @@ export const Route = createFileRoute("/exam/$examId")({
   }),
 });
 
+/**
+ * Whether a saved answer counts as an answer.
+ *
+ * Module level on purpose. It is read by the heartbeat effect, which runs even
+ * while the start gate is on screen — and the gate returns before the body of
+ * the component reaches its later declarations, so a `const` there is still in
+ * its temporal dead zone when the effect fires.
+ */
+function isAnswered(value: unknown): boolean {
+  if (value === undefined || value === null || value === "") return false;
+  if (typeof value === "object") return Object.keys(value as object).length > 0;
+  return true;
+}
+
 function ExamPage() {
   const { examId } = Route.useParams();
   const { qid: pickedQid, mode } = Route.useSearch();
@@ -1431,11 +1445,6 @@ function ExamPage() {
     );
   }
 
-  const isAnswered = (a: any) => {
-    if (a === undefined || a === null || a === "") return false;
-    if (typeof a === "object") return Object.keys(a).length > 0;
-    return true;
-  };
   const answeredCount = questions.filter((q) => isAnswered(answers[q.id])).length;
   const unansweredCount = questions.length - answeredCount;
   const unansweredNumbers = questions
