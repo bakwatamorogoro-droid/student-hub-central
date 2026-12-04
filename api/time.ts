@@ -15,7 +15,7 @@
 
 export const config = { runtime: "edge" };
 
-export default function handler(): Response {
+export default async function handler(_request: Request): Promise<Response> {
   return new Response(JSON.stringify({ now: Date.now() }), {
     headers: {
       "content-type": "application/json; charset=utf-8",
