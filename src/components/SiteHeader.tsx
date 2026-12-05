@@ -157,6 +157,11 @@ export function SiteHeader() {
                 },
                 { to: "/results", label: t("results") },
                 {
+                  to: "/revision",
+                  label: t("nav_revision"),
+                  icon: <BookOpenCheck className="h-3.5 w-3.5" />,
+                },
+                {
                   to: "/appeal",
                   label: t("nav_appeal"),
                   icon: <ShieldQuestion className="h-3.5 w-3.5" />,

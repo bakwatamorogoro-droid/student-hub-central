@@ -19,6 +19,7 @@ import {
   Copy,
   Film,
   ShieldQuestion,
+  BookOpenCheck,
 } from "lucide-react";
 import {
   Sidebar,
@@ -49,6 +50,7 @@ const NAV = [
   { to: "/admin/group-assignments", label: "Kazi za Group", icon: UsersRound },
   { to: "/admin/requests", label: "Maombi", icon: Inbox },
   { to: "/admin/appeals", label: "Malalamiko", icon: ShieldQuestion },
+  { to: "/admin/revision", label: "Marudio", icon: BookOpenCheck },
   { to: "/admin/issues", label: "Changamoto", icon: AlertTriangle },
   { to: "/admin/settings", label: "Mipangilio", icon: Settings },
 ];

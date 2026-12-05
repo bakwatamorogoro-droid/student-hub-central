@@ -23,6 +23,7 @@ import { Route as PdfQuizRouteImport } from './routes/pdf-quiz'
 import { Route as QuizRouteImport } from './routes/quiz'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResultsRouteImport } from './routes/results'
+import { Route as RevisionRouteImport } from './routes/revision'
 import { Route as SemesterQuestionsRouteImport } from './routes/semester-questions'
 import { Route as StudentRouteImport } from './routes/student'
 import { Route as TutorRouteImport } from './routes/tutor'
@@ -37,6 +38,7 @@ import { Route as AdminGroupsRouteImport } from './routes/admin.groups'
 import { Route as AdminIssuesRouteImport } from './routes/admin.issues'
 import { Route as AdminPdfRouteImport } from './routes/admin.pdf'
 import { Route as AdminRequestsRouteImport } from './routes/admin.requests'
+import { Route as AdminRevisionRouteImport } from './routes/admin.revision'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as AdminStudentsRouteImport } from './routes/admin.students'
 import { Route as AdminSubmissionsRouteImport } from './routes/admin.submissions'
@@ -113,6 +115,11 @@ const ResultsRoute = ResultsRouteImport.update({
   path: '/results',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RevisionRoute = RevisionRouteImport.update({
+  id: '/revision',
+  path: '/revision',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SemesterQuestionsRoute = SemesterQuestionsRouteImport.update({
   id: '/semester-questions',
   path: '/semester-questions',
@@ -183,6 +190,11 @@ const AdminRequestsRoute = AdminRequestsRouteImport.update({
   path: '/requests',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminRevisionRoute = AdminRevisionRouteImport.update({
+  id: '/revision',
+  path: '/revision',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminSettingsRoute = AdminSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -224,6 +236,7 @@ export interface FileRoutesByFullPath {
   '/quiz': typeof QuizRoute
   '/register': typeof RegisterRoute
   '/results': typeof ResultsRoute
+  '/revision': typeof RevisionRoute
   '/semester-questions': typeof SemesterQuestionsRoute
   '/student': typeof StudentRoute
   '/tutor': typeof TutorRoute
@@ -237,6 +250,7 @@ export interface FileRoutesByFullPath {
   '/admin/issues': typeof AdminIssuesRoute
   '/admin/pdf': typeof AdminPdfRoute
   '/admin/requests': typeof AdminRequestsRoute
+  '/admin/revision': typeof AdminRevisionRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/students': typeof AdminStudentsRoute
   '/admin/submissions': typeof AdminSubmissionsRoute
@@ -258,6 +272,7 @@ export interface FileRoutesByTo {
   '/quiz': typeof QuizRoute
   '/register': typeof RegisterRoute
   '/results': typeof ResultsRoute
+  '/revision': typeof RevisionRoute
   '/semester-questions': typeof SemesterQuestionsRoute
   '/student': typeof StudentRoute
   '/tutor': typeof TutorRoute
@@ -271,6 +286,7 @@ export interface FileRoutesByTo {
   '/admin/issues': typeof AdminIssuesRoute
   '/admin/pdf': typeof AdminPdfRoute
   '/admin/requests': typeof AdminRequestsRoute
+  '/admin/revision': typeof AdminRevisionRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/students': typeof AdminStudentsRoute
   '/admin/submissions': typeof AdminSubmissionsRoute
@@ -294,6 +310,7 @@ export interface FileRoutesById {
   '/quiz': typeof QuizRoute
   '/register': typeof RegisterRoute
   '/results': typeof ResultsRoute
+  '/revision': typeof RevisionRoute
   '/semester-questions': typeof SemesterQuestionsRoute
   '/student': typeof StudentRoute
   '/tutor': typeof TutorRoute
@@ -307,6 +324,7 @@ export interface FileRoutesById {
   '/admin/issues': typeof AdminIssuesRoute
   '/admin/pdf': typeof AdminPdfRoute
   '/admin/requests': typeof AdminRequestsRoute
+  '/admin/revision': typeof AdminRevisionRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/students': typeof AdminStudentsRoute
   '/admin/submissions': typeof AdminSubmissionsRoute
@@ -331,6 +349,7 @@ export interface FileRouteTypes {
     | '/quiz'
     | '/register'
     | '/results'
+    | '/revision'
     | '/semester-questions'
     | '/student'
     | '/tutor'
@@ -344,6 +363,7 @@ export interface FileRouteTypes {
     | '/admin/issues'
     | '/admin/pdf'
     | '/admin/requests'
+    | '/admin/revision'
     | '/admin/settings'
     | '/admin/students'
     | '/admin/submissions'
@@ -365,6 +385,7 @@ export interface FileRouteTypes {
     | '/quiz'
     | '/register'
     | '/results'
+    | '/revision'
     | '/semester-questions'
     | '/student'
     | '/tutor'
@@ -378,6 +399,7 @@ export interface FileRouteTypes {
     | '/admin/issues'
     | '/admin/pdf'
     | '/admin/requests'
+    | '/admin/revision'
     | '/admin/settings'
     | '/admin/students'
     | '/admin/submissions'
@@ -400,6 +422,7 @@ export interface FileRouteTypes {
     | '/quiz'
     | '/register'
     | '/results'
+    | '/revision'
     | '/semester-questions'
     | '/student'
     | '/tutor'
@@ -413,6 +436,7 @@ export interface FileRouteTypes {
     | '/admin/issues'
     | '/admin/pdf'
     | '/admin/requests'
+    | '/admin/revision'
     | '/admin/settings'
     | '/admin/students'
     | '/admin/submissions'
@@ -436,6 +460,7 @@ export interface RootRouteChildren {
   QuizRoute: typeof QuizRoute
   RegisterRoute: typeof RegisterRoute
   ResultsRoute: typeof ResultsRoute
+  RevisionRoute: typeof RevisionRoute
   SemesterQuestionsRoute: typeof SemesterQuestionsRoute
   StudentRoute: typeof StudentRoute
   TutorRoute: typeof TutorRoute
@@ -543,6 +568,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ResultsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/revision': {
+      id: '/revision'
+      path: '/revision'
+      fullPath: '/revision'
+      preLoaderRoute: typeof RevisionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/semester-questions': {
       id: '/semester-questions'
       path: '/semester-questions'
@@ -641,6 +673,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminRequestsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/revision': {
+      id: '/admin/revision'
+      path: '/revision'
+      fullPath: '/admin/revision'
+      preLoaderRoute: typeof AdminRevisionRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/settings': {
       id: '/admin/settings'
       path: '/settings'
@@ -690,6 +729,7 @@ interface AdminRouteChildren {
   AdminIssuesRoute: typeof AdminIssuesRoute
   AdminPdfRoute: typeof AdminPdfRoute
   AdminRequestsRoute: typeof AdminRequestsRoute
+  AdminRevisionRoute: typeof AdminRevisionRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminStudentsRoute: typeof AdminStudentsRoute
   AdminSubmissionsRoute: typeof AdminSubmissionsRoute
@@ -707,6 +747,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminIssuesRoute: AdminIssuesRoute,
   AdminPdfRoute: AdminPdfRoute,
   AdminRequestsRoute: AdminRequestsRoute,
+  AdminRevisionRoute: AdminRevisionRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminStudentsRoute: AdminStudentsRoute,
   AdminSubmissionsRoute: AdminSubmissionsRoute,
@@ -730,6 +771,7 @@ const rootRouteChildren: RootRouteChildren = {
   QuizRoute: QuizRoute,
   RegisterRoute: RegisterRoute,
   ResultsRoute: ResultsRoute,
+  RevisionRoute: RevisionRoute,
   SemesterQuestionsRoute: SemesterQuestionsRoute,
   StudentRoute: StudentRoute,
   TutorRoute: TutorRoute,

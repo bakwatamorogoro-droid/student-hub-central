@@ -38,8 +38,9 @@ import { formatAcademicSummary } from "@/lib/academicTargeting";
 import { testLabel } from "@/lib/examCatalog";
 import { toast } from "@/lib/toast";
 import { storageGet, storageSet } from "@/lib/safe-storage";
+import { evaluateSubmission } from "@/lib/examReview";
 
-type QA = { q: any; given: any; correct: boolean; partial?: number };
+
 
 /**
  * The model answer and the evidence for a question the student is reviewing.
@@ -368,35 +369,6 @@ function ResultsPage() {
     await loadResults(student);
   };
 
-  const evaluate = (sub: any, qs: any[]): QA[] => {
-    const ans = sub.answers || {};
-    const fb = sub.ai_feedback || {};
-    return qs.map((q: any) => {
-      const given = ans[q.id];
-      if (q.question_type === "true_false" || q.question_type === "multiple_choice") {
-        return { q, given, correct: String(given) === String(q.correct_answer) };
-      }
-      if (q.question_type === "matching") {
-        const correct = (q.correct_answer || {}) as Record<string, string>;
-        const givenObj = (given || {}) as Record<string, string>;
-        const keys = Object.keys(correct);
-        const hits = keys.filter((k) => givenObj[k] === correct[k]).length;
-        return {
-          q,
-          given,
-          correct: hits === keys.length,
-          partial: keys.length ? hits / keys.length : 0,
-        };
-      }
-      // short answer — tumia AI feedback score / points
-      const score = Number(fb?.[q.id]?.score || 0);
-      const points = Number(q.points || 1);
-      const ratio = points > 0 ? score / points : 0;
-      const ic = fb?.[q.id]?.isCorrect;
-      return { q, given, correct: typeof ic === "boolean" ? ic : ratio >= 0.8, partial: ratio };
-    });
-  };
-
   const renderGiven = (q: any, given: any) => {
     const text = formatAnswerForPaper(q.question_type, given);
     if (!text) return <em className="text-muted-foreground">(hakuna jibu)</em>;
@@ -651,7 +623,7 @@ function ResultsPage() {
               const pass = pct >= 50;
               const isGroup = r.exams.quiz_mode === "group";
               const qs = questionsByExam[r.exam_id] || [];
-              const evals = evaluate(r, qs);
+              const evals = evaluateSubmission(r, qs);
               const wrong = evals.filter((e) => !e.correct);
               const right = evals.filter((e) => e.correct);
               const isOpen = !!open[r.id];
@@ -757,10 +729,10 @@ function ResultsPage() {
                                 </div>
                                 <span className="text-xs font-mono text-muted-foreground shrink-0">
                                   {isShort
-                                    ? `${(fb?.score || 0).toFixed(1)}/${e.q.points}`
+                                    ? `${(fb?.score || 0).toFixed(1)}/${Number(e.q.points ?? 0)}`
                                     : e.correct
-                                      ? `${e.q.points}/${e.q.points}`
-                                      : `${((e.partial || 0) * e.q.points).toFixed(1)}/${e.q.points}`}
+                                      ? `${Number(e.q.points ?? 0)}/${Number(e.q.points ?? 0)}`
+                                      : `${((e.partial || 0) * Number(e.q.points ?? 0)).toFixed(1)}/${Number(e.q.points ?? 0)}`}
                                 </span>
                               </div>
                               <p className="text-sm mt-1 mb-2">{e.q.body}</p>

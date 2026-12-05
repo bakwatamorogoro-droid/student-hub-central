@@ -2834,6 +2834,31 @@ A reply is written once, in `appeal_messages`, and three surfaces read it:
 zilizopita" or the per-status totals separately, the same thread would read
 differently on each screen.
 
+### Marudio has its own switch, because a paper is not a mark
+
+`/revision` is the student's copy of the paper: question by question, their answer
+next to the right one. `/admin/revision` is the teacher's two switches per paper.
+
+- `exams.results_published` says "you may see the mark"; `exams.revision_open`
+  says "you may see the paper". They are separate on purpose: a mark can go back
+  before the questions do, and a practice paper can be opened while its marks stay
+  hidden. `20261206120000_revision_open.sql` adds the column and backfills it from
+  `results_published` **once**, so closing revision later survives a re-run.
+- Three states, decided only in `partitionRevision` (`src/lib/revisionView.ts`):
+  open, locked (marks out, paper held), and invisible (marks still hidden — the
+  page says nothing at all, the same rule `/appeal` follows).
+- Marks are printed only when `results_published` is true: the big score, the
+  percentage, the correct/wrong chips and the per-question points all disappear
+  behind "Alama bado hazijatangazwa". Revision is not a side door to a hidden mark.
+- The page asks for Reg Namba + phone like `/results`, and reopens on the saved
+  `student_reg` so a returning student is not asked twice.
+- Both pages mark answers with `evaluateSubmission` (`src/lib/examReview.ts`), the
+  same function `/results` uses. Two copies would eventually disagree, and a
+  student would be told a question was right on one page and wrong on the other.
+- `/admin/revision` shows the taker count (`loadTakerCounts`), a confirm before
+  publishing marks, and a warning banner when the migration has not run
+  (`revision_open` missing) instead of an empty list.
+
 ### Marks are private until the teacher publishes them
 
 `exams.results_published` is the only switch that lets a student read a score.
