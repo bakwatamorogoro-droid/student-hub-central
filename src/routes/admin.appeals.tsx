@@ -235,7 +235,9 @@ function Page() {
               </p>
             )}
             {!loading && !schemaMissing && filtered.length === 0 && (
-              <p className="p-3 text-sm text-muted-foreground">Hakuna malalamiko hapa.</p>
+              <p className="p-3 text-sm text-muted-foreground">
+                Hakuna malalamiko kwenye kichujio hiki.
+              </p>
             )}
             {filtered.map((a) => {
               const unread = unseenCount(a, messages, "admin");
