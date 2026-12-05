@@ -2786,3 +2786,22 @@ live in `src/lib/appealRules.ts` (pure, tested) rather than in either page.
   the reply and the decision. The rows were deleted afterwards; both tables are
   empty, and the appeal that created them was the test student
   `MUM-2025-04-15495` (phone `0671850267`), so no real data was touched.
+
+### The reply lives only in the system, so the menu is the notification
+
+There is no SMS, no email and no push channel: `appeal_messages` is read by the
+two pages and by nothing else. That makes `src/lib/appealNotifications.ts` the
+whole notification layer.
+
+- `SiteHeader` puts the count of **unseen teacher replies** on the "Malalamiko"
+  link; `admin.tsx` puts the count of **open/in_review appeals** on the sidebar
+  item. Both poll every 60 s and both re-read when `APPEALS_SEEN_EVENT` fires.
+- The event is dispatched from `markSeen(...).then(announceAppealsSeen)` on the
+  two pages, which is what makes the badge go away the moment the thread is
+  opened instead of up to a minute later.
+- The badge is a *hint*, never a guarantee. It is keyed on `student_reg` in
+  localStorage, so a student who has never identified themselves on this device
+  sees no number — they still find their appeal on `/appeal` after Reg Namba +
+  phone. Do not turn this into an access check.
+- The student's open thread re-reads every 30 s (skipped while the tab is
+  hidden), because the teacher's answer must appear without a reload.
