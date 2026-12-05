@@ -511,12 +511,12 @@ const dict: Record<string, { sw: string; en: string }> = {
   // --- stats --------------------------------------------------------------
   stats_title: { sw: "Takwimu za Mfumo", en: "System statistics" },
   stat_registered: { sw: "Waliojisajili", en: "Registered students" },
-  stat_took_exam: { sw: "Waliofanya Mtihani", en: "Exams taken" },
+  stat_took_exam: { sw: "Majibu Yaliyowasilishwa", en: "Submissions" },
   history_total: { sw: "Jumla ya mazoezi yote", en: "All submissions" },
   stat_visits_today: { sw: "Wametembelea Leo", en: "Visits today" },
   view_results: { sw: "Angalia Matokeo", en: "View Results" },
   view_results_sub: { sw: "Mtu binafsi / Group", en: "Individual / Group" },
-  per_test_title: { sw: "Waliofanya kila Test", en: "Submissions per test" },
+  per_test_title: { sw: "Majibu kwa kila Test", en: "Submissions per test" },
   took: { sw: "Waliofanya", en: "Submissions" },
 
   // --- trending tests -----------------------------------------------------

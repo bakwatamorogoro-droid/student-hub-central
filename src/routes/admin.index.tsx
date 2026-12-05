@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { formatEat } from "@/lib/time";
 import { Badge } from "@/components/ui/badge";
+import { loadDashboardCounts } from "@/lib/dashboardCounts";
 import { STATUS_LABELS, listRecentAppeals, reasonLabel, type RecentAppeal } from "@/lib/appeals";
 import { useI18n } from "@/lib/i18n";
 import { listSessionSummaries, type SessionSummary } from "@/lib/attendance";
@@ -152,9 +153,11 @@ function Dash() {
   const { t } = useI18n();
   const [stats, setStats] = useState({
     students: 0,
+    studentRows: 0,
     exams: 0,
-    submissions: 0,
-    completed: 0,
+    papersTotal: 0,
+    papersSubmitted: 0,
+    peopleSubmitted: null as number | null,
     pendingRequests: 0,
     presentToday: 0,
     pendingAppeals: 0,
@@ -168,14 +171,9 @@ function Dash() {
       const now = new Date();
       const tzOffset = now.getTimezoneOffset() * 60000;
       const localDate = new Date(now.getTime() - tzOffset).toISOString().slice(0, 10);
-      const [s, e, sub, done, pending, examsRes, presentToday, sess, appeals] = await Promise.all([
-        supabase.from("students").select("id", { count: "exact", head: true }),
+      const [counts, e, pending, examsRes, presentToday, sess, appeals] = await Promise.all([
+        loadDashboardCounts(),
         supabase.from("exams").select("id", { count: "exact", head: true }),
-        supabase.from("submissions").select("id", { count: "exact", head: true }),
-        supabase
-          .from("submissions")
-          .select("id", { count: "exact", head: true })
-          .not("submitted_at", "is", null),
         supabase
           .from("profile_update_requests")
           .select("id", { count: "exact", head: true })
@@ -196,10 +194,12 @@ function Dash() {
           .in("status", ["open", "in_review"]),
       ]);
       setStats({
-        students: s.count || 0,
+        students: counts?.students ?? 0,
+        studentRows: counts?.studentRows ?? 0,
         exams: e.count || 0,
-        submissions: sub.count || 0,
-        completed: done.count || 0,
+        papersTotal: counts?.papersTotal ?? 0,
+        papersSubmitted: counts?.papersSubmitted ?? 0,
+        peopleSubmitted: counts?.peopleSubmitted ?? null,
         pendingRequests: pending.count || 0,
         presentToday: presentToday.count || 0,
         pendingAppeals: appeals.count || 0,
@@ -218,6 +218,10 @@ function Dash() {
       to: "/admin/students" as const,
       label: "Wanafunzi Waliojisajili",
       value: stats.students,
+      sub:
+        stats.studentRows > stats.students
+          ? `${stats.studentRows} kumbukumbu · ${stats.studentRows - stats.students} rudufu`
+          : undefined,
       Icon: Users,
       tone: "from-primary/15",
     },
@@ -231,14 +235,19 @@ function Dash() {
     {
       to: "/admin/submissions" as const,
       label: "Waliofanya Mtihani",
-      value: stats.completed,
+      value: stats.peopleSubmitted,
+      sub:
+        stats.peopleSubmitted === null
+          ? "idadi ya wanafunzi haipatikani"
+          : `kati ya ${stats.students} waliojisajili`,
       Icon: CheckCircle2,
       tone: "from-emerald-500/15",
     },
     {
       to: "/admin/submissions" as const,
-      label: "Jumla ya Majibu",
-      value: stats.submissions,
+      label: "Majibu Yaliyowasilishwa",
+      value: stats.papersSubmitted,
+      sub: `${stats.papersTotal} karatasi zote`,
       Icon: ListChecks,
       tone: "from-primary/10",
     },
@@ -316,8 +325,11 @@ function Dash() {
                   <div>
                     <div className="text-sm text-muted-foreground">{tile.label}</div>
                     <div className="mt-1 text-3xl font-black text-primary tabular-nums">
-                      {tile.value}
+                      {tile.value ?? "—"}
                     </div>
+                    {tile.sub && (
+                      <div className="text-[11px] text-muted-foreground">{tile.sub}</div>
+                    )}
                   </div>
                   <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/15">
                     <tile.Icon className="h-5 w-5 text-primary" />

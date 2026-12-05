@@ -2818,3 +2818,21 @@ whole notification layer.
   "Ficha matokeo", so the teacher can publish the paper from the same screen
   where they answer the appeal. That is the same flag `/results` and
   `/admin/submissions` use — never invent a second one.
+
+### People and papers are two different counts
+
+`submissions` has one row per attempt, so `count(*)` answers "how many answer
+sheets", never "how many students". The dashboard used to print 3,738 under
+"Waliofanya Mtihani" beside a roster of 1,463 — one student, three papers.
+
+- `dashboard_counts()` (SQL) returns roster people, roster rows, papers total,
+  papers submitted, and distinct students who submitted. `loadDashboardCounts()`
+  is the only caller; when the function is missing it degrades to row counts and
+  `peopleSubmitted` stays `null` so the tile can show a dash instead of a guess.
+- Distinct means `count(DISTINCT trim(reg_no))`: old rows carry a trailing space,
+  and 4 student records are duplicate rows of a real student. The students tile
+  says "1463 kumbukumbu · 4 rudufu" so the difference from the students page is
+  explained rather than hidden; `/admin/duplicates` is where they get merged.
+- `exam_taker_counts()` stays a paper count, and the labels that show it say
+  "Majibu" (submissions), not "waliofanya". Keep the wording and the arithmetic
+  in step — a number is only right if its label asks the same question.
