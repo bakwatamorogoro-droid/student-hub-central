@@ -2751,3 +2751,30 @@ Never let an unreachable database become a statement about a person. "Hujajisaji
 row, and a missing row is also what an outage produces. Check
 `isDbDownMessage(error.message)` first and say `DB_DOWN_MESSAGE` instead — the
 student's reaction to the first is "my data is gone".
+
+## Malalamiko: one reason, one live appeal, and a finding the admin can act on
+
+`/appeal` is the student side, `/admin/appeals` the teacher side, and the rules
+live in `src/lib/appealRules.ts` (pure, tested) rather than in either page.
+
+- **The database enforces the rules, not the form.** `appeals.reason` is a single
+  column with a `check` list of five codes, so a second reason cannot be appended;
+  `appeals_one_open_per_exam` (a partial unique index on `reg_no, exam_id` where
+  `status in ('open','in_review')`) stops the same student filing four times.
+  `submitAppeal` maps `23505` to "Tayari una malalamiko ya mtihani huu…".
+- **`finding` is the whole point.** It is a snapshot of `submissions` taken when
+  the student files, so the admin reads "Hakuna submission", "ulianza lakini
+  haukuwasilisha", "ipo lakini haijahakikiwa" or "alama 14/20" without opening
+  anything else. It is stored, not recomputed: the question is what the system
+  knew when the student complained.
+- **`Number(null)` is `0`, and that is the bug this feature exists to prevent.**
+  An unmarked paper must not read as a zero. `buildFinding` guards `null`,
+  `undefined` and `""` before coercing (see the test "a submission that is not
+  marked yet says so instead of showing a zero").
+- **The student side needs Reg Namba + phone**, exactly like `/results`. Reg alone
+  would let anyone who knows a classmate's number read their marks and their
+  conversation. Do not "simplify" the gate to Reg only.
+- **`supabase/migrations/20261204120000_appeals.sql` must be run by hand** — the
+  sandbox has no `sbp_` token, so it cannot apply DDL. Until it runs, both pages
+  degrade to a plain message ("Kipengele cha malalamiko hakijawashwa…") instead of
+  throwing, and `/admin/appeals` prints the migration path in a banner.
