@@ -19,7 +19,8 @@ import {
 import { ExamHero, BigSystemTitle } from "@/components/ExamHero";
 import { StudentIdentityCard } from "@/components/StudentIdentityCard";
 
-import { findStudentsByQuery } from "@/lib/studentSearch";
+import { findStudentsByQueryDetailed } from "@/lib/studentSearch";
+import { DB_DOWN_MESSAGE } from "@/lib/dbStatus";
 import { courseFromRow, courseLabel } from "@/lib/examBuilder";
 import { StudentMatchesPicker, type Student } from "@/components/StudentMatchesPicker";
 import {
@@ -129,8 +130,13 @@ function ExamsPage() {
   const lookup = async (reg: string) => {
     if (!reg) return;
     setChecking(true);
-    const results = (await findStudentsByQuery(reg)) as Student[];
+    const { rows, dbDown } = await findStudentsByQueryDetailed(reg);
+    const results = rows as Student[];
     setChecking(false);
+    if (dbDown) {
+      toast.error(DB_DOWN_MESSAGE);
+      return;
+    }
     if (results.length === 0) {
       toast.error("Hakuna mwanafunzi anayelingana. Hakikisha umeandika sahihi au jisajili.");
       setStudent(null);

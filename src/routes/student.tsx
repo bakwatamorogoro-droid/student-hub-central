@@ -30,7 +30,8 @@ import {
   LayoutGrid,
   Save,
 } from "lucide-react";
-import { findStudentsByQuery } from "@/lib/studentSearch";
+import { findStudentsByQueryDetailed } from "@/lib/studentSearch";
+import { DB_DOWN_MESSAGE } from "@/lib/dbStatus";
 import { StudentMatchesPicker } from "@/components/StudentMatchesPicker";
 import { updateStudentProfile } from "@/lib/studentProfile";
 import { retryWithoutMissingColumns } from "@/lib/schema-retry";
@@ -351,7 +352,12 @@ function Page() {
 
   const lookup = async (r: string) => {
     if (!r) return;
-    const results = await findStudentsByQuery(r);
+    const { rows: found, dbDown } = await findStudentsByQueryDetailed(r);
+    const results = found;
+    if (dbDown) {
+      toast.error(DB_DOWN_MESSAGE);
+      return;
+    }
     if (results.length === 0) {
       toast.error(t("not_found"));
       setStep(1);
