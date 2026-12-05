@@ -2727,3 +2727,27 @@ One search serves every screen that asks "who are you": `findStudentsByQuery`
 
 The record is shown by `StudentIdentityCard` (`src/components/`) — one card, name
 first, then a chip per fact — on `/exams` and on the exam start screen.
+
+## When the database is not answering
+
+Supabase can be reachable while its Postgres is not. The gateway answers
+(`/storage/v1/bucket` → 200) and the storage API says so plainly:
+`POST /storage/v1/object/list` → `544 {"error":"DatabaseTimeout"}`. Every table
+read then hangs until Cloudflare cuts it at ~20 s with a 520/521/522.
+
+Two rules follow, and both were learned the hard way on 2026-12-05:
+
+- **A timeout must be enforced by a race, not only by an abort.** `AbortController`
+  does not cancel a request that is waiting on a CORS preflight, and during an
+  outage the preflight hangs too. `src/lib/resilientFetch.ts` races the request
+  against a timer for this reason.
+- **There is one retry budget, and it is ours.** `@supabase/postgrest-js` retries
+  a failed GET three more times (1 s, 2 s, 4 s) on its own, so a second layer
+  turned one dead query into seven attempts and 106 s. The client sets
+  `db: { retry: false }`.
+
+Never let an unreachable database become a statement about a person. "Hujajisajili",
+"mtihani haupo" and "hakuna mwanafunzi anayelingana" are all produced by a missing
+row, and a missing row is also what an outage produces. Check
+`isDbDownMessage(error.message)` first and say `DB_DOWN_MESSAGE` instead — the
+student's reaction to the first is "my data is gone".
