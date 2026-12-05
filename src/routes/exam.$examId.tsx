@@ -60,6 +60,7 @@ import {
 import { ExamAnswerField } from "@/components/ExamAnswerField";
 import { answerRatio, formatAnswerForPaper, isAutoGraded } from "@/lib/examQuestions";
 import { retryRowsWithoutMissingColumns } from "@/lib/schema-retry";
+import { retryTransient } from "@/lib/retryTransient";
 import {
   assessGpsSamples,
   enterFullscreen,
@@ -1283,9 +1284,18 @@ function ExamPage() {
     // would fail *every* submission, so the unknown column is dropped and the
     // write retried. A missing distance costs the teacher one detail; a missing
     // column must never cost the student their paper.
-    const { last, dropped } = await retryRowsWithoutMissingColumns(rows, (body) =>
-      supabase.from("submissions").upsert(body as never, { onConflict: "exam_id,student_id" }),
+    // A whole cohort submitting in the same minute gets a few 429/503s. Those are
+    // "the database is busy", not "your paper is lost": retry them here, with
+    // backoff, instead of sending ten thousand students back to the submit button.
+    const saved = await retryTransient(
+      () =>
+        retryRowsWithoutMissingColumns(rows, (body) =>
+          supabase.from("submissions").upsert(body as never, { onConflict: "exam_id,student_id" }),
+        ),
+      (r) => r.last.error,
+      { attempts: 5 },
     );
+    const { last, dropped } = saved;
     const error = last.error;
     if (dropped.length) {
       console.warn(
@@ -1298,7 +1308,9 @@ function ExamPage() {
     if (error) {
       // The paper is still in `answers` and still autosaved, so this is a retry,
       // not a loss. Drop the countdown so the confirmation is actionable again.
-      toast.error((error as Error).message);
+      toast.error(
+        `Majibu yako yapo salama na yamehifadhiwa kwenye kifaa. Gusa Tuma tena: ${(error as Error).message}`,
+      );
       setAutoSubmitIn(null);
       gradingRef.current = null;
       return;

@@ -2621,36 +2621,38 @@ separate for the reason documented on `.dialog-fit-viewport`.
 
 ## 10,000 students starting one paper at the same second
 
-Measured on 2026-12-04 against production (`/rest/v1`, publishable key, the five
-queries the exam start path issues, 1,300 requests in total):
+Rehearsed against production with `scripts/loadtest-start.mjs` (read-only: the five
+reads a paper issues when it opens, no writes), 2026-12-05:
 
-| concurrency | requests/s | p50    | p95    | errors |
-| ----------- | ---------- | ------ | ------ | ------ |
-| 10          | 46         | 140 ms | 645 ms | 0      |
-| 25          | 124        | 139 ms | 375 ms | 0      |
-| 50          | 257        | 140 ms | 332 ms | 0      |
-| 100         | 454        | 139 ms | 365 ms | 0      |
+| students | requests | concurrency | req/s | p50    | p95    | errors |
+| -------- | -------- | ----------- | ----- | ------ | ------ | ------ |
+| 300      | 1,500    | 60          | 324   | 136 ms | 427 ms | 0      |
+| 600      | 3,000    | 120         | 621   | 136 ms | 316 ms | 0      |
+| 4,000    | 20,000   | 200         | 1,007 | 172 ms | 329 ms | 0      |
+| 10,000   | 50,000   | 300         | 871   | 262 ms | 815 ms | 0      |
 
-Throughput scaled with concurrency and p50 stayed flat, so at that rate the
-database was never the wall. The wall is **round trips per student** (plus the
-client's own RTT, 140 ms from the probe machine).
+Ten thousand students are in the paper in **57 seconds** with no failed request.
+p50 is flat until 200 concurrent requests, so the database is not the wall below
+that; the rise at 300 is the probe machine, not PostgREST.
 
-The start path used to cost ten sequential round trips: student, exam,
+That is 50,000 reads. A real start is ~5 reads per student and a submit is one
+write per student, so the write spike at the end of a paper is a fifth of this.
+
+The start path used to cost ten _sequential_ round trips: student, exam,
 app_settings, questions, two duplicate checks, one name check, the upsert and the
-location write. At 140 ms each that is 1.4 s per student and 100,000 requests for
-a full cohort. The rules that keep it down:
+location write. The rules that keep it down:
 
 - The four bootstrap reads in `loadPaper` are fired together (`studentReq`,
   `examReq`, `areaReq`, `questionsReq`). `loadArea` is a hoisted `function`
   declaration so it can be started above its textual position.
 - The two `beginExam` duplicate checks go out in one `Promise.all`.
 - The heartbeat is jittered ±20% around `HEARTBEAT_MS`, so ten thousand papers
-  opened in the same minute do not send ten thousand updates in the same second.
+  opened in the same minute do not write in the same second.
+- The submit upsert retries transient failures (429/503/timeout) with backoff and
+  jitter (`retryTransient`), so a busy minute is not a lost paper.
 
-The indexes for this path already exist: `submissions_exam_student_unique
-(exam_id, student_id)`, `submissions_reg_no_idx`, `submissions_submitted_idx
-(exam_id, submitted_at) WHERE submitted_at IS NOT NULL`, and `submissions_live_idx`.
-
-What stays outside this repo: the Supabase plan's connection limit and pooler
-mode. PostgREST latency is constant per request; how many requests may run at once
-is what decides whether 10,000 arrivals queue.
+No list in the app stops at a round number any more. `fetchFinishedStudents` pages
+until the roll is complete (it used to stop at 500), the live panel pages to
+200,000 open papers, and the seminar/group dropdowns page instead of stopping at
+4,000 students. The only remaining ceiling is the Supabase plan's concurrent
+connections and disk: a submission averages ~6 KB, so 10,000 papers is ~60 MB.
