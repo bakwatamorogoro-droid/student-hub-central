@@ -870,6 +870,40 @@ The lesson generalises: **a missing column must degrade a feature, never disable
 user depends on.** Prefer `retryRowsWithoutMissingColumns` over sending a column that may not
 exist, and give every optional column a fallback read.
 
+### A `42703` says a column is missing, not *which* one
+
+The live panel's column-dropping loop read `error.code === "42703"` as "yes, the column I asked
+about is missing" — for whatever column it asked about. Production is missing only
+`submissions.live_distance_m`, so the loop dropped `students(full_name)` instead, failed on the
+same column again, and burned all seven attempts; `fetchSubmissionRows` then returned **zero
+rows** and the panel said "hakuna anayefanya sasa" while 144 papers were open. Each 15-second
+poll repeated those seven rejected requests.
+
+`missingColumn` in `src/lib/postgrestErrors.ts` reads the column name out of the message
+(`column submissions.live_distance_m does not exist`, and Postgres's
+`column "x" of relation "y" does not exist`), and `missingEmbed` keeps the relationship error
+(`PGRST200`) separate. `liveExamsApi` caches what it has proven absent in `knownMissing`, so a
+missing column costs one rejected request per page load, not one per poll.
+
+The lesson: **never infer *which* column from the error code alone.** Parse the message, or drop
+nothing.
+
+### "Live" means a heartbeat, not a null `submitted_at`
+
+The panel counted every paper with `submitted_at IS NULL` as "wanaendelea". Starting a paper
+upserts a row with `submitted_at: null`, and nothing clears it when a student walks away, so
+production held 144 such rows whose last heartbeat was a day old (average 20 hours). A teacher
+reading "144 wanaendelea" was looking at an empty room.
+
+`buildLiveExams` now splits the two: `live` is a heartbeat inside `ABANDONED_AFTER_SECONDS`
+(10 minutes — long enough to ride out a locked screen, short enough that "sasa" is true) **and**
+a window that has not closed (`examTiming(...).phase !== "ended"`); everything else is
+`abandoned`, listed with how long it has been silent and how many answers it left. `startedCount`
+still counts both, because the progress bar's denominator is "opened a paper".
+
+`liveExamsApi` therefore also reads `exams.start_time` / `end_time` — without the window the
+panel cannot tell a paper that is still open from one that closed yesterday.
+
 ### Per-exam areas: the paper's own switch beats the school's
 
 `app_settings` is one centre for the whole school, which is wrong the moment a teacher wants
