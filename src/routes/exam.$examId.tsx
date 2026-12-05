@@ -1980,15 +1980,15 @@ function ExamPage() {
             }
           }}
         >
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-primary" /> Thibitisha Kutuma
+          <DialogContent className="dialog-fit-viewport flex max-w-md flex-col gap-0 overflow-hidden p-0">
+            <DialogHeader className="shrink-0 border-b border-border px-4 py-3 text-left sm:px-6 sm:py-4">
+              <DialogTitle className="flex items-center gap-2 pr-8 text-base sm:text-lg">
+                <ShieldCheck className="h-5 w-5 shrink-0 text-primary" /> Thibitisha Kutuma
               </DialogTitle>
             </DialogHeader>
 
             {autoSubmitIn == null ? (
-              <div className="space-y-3">
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3 sm:px-6 sm:py-4">
                 <p className="text-sm text-muted-foreground">
                   Mtihani utatumwa mara moja na hautaweza kuubadilisha baadaye.
                 </p>
@@ -2014,9 +2014,9 @@ function ExamPage() {
                     type="checkbox"
                     checked={ackOwn}
                     onChange={(e) => setAckOwn(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-primary/60 accent-primary"
+                    className="mt-0.5 h-4 w-4 shrink-0 rounded border-primary/60 accent-primary"
                   />
-                  <span>
+                  <span className="min-w-0 break-words">
                     <span className="font-semibold">Majibu haya ni yangu mwenyewe.</span>{" "}
                     <span className="text-muted-foreground">
                       Nimeyajibu bila msaada wa mtu mwingine, na ninathibitisha kuwa nimekamilisha
@@ -2043,15 +2043,17 @@ function ExamPage() {
                         type="checkbox"
                         checked={ackUnanswered}
                         onChange={(e) => setAckUnanswered(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-amber-600/60 accent-amber-600"
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-amber-600/60 accent-amber-600"
                       />
-                      <span>Ndiyo, nataka kutuma maswali {unansweredCount} bila jibu</span>
+                      <span className="min-w-0 break-words">
+                        Ndiyo, nataka kutuma maswali {unansweredCount} bila jibu
+                      </span>
                     </label>
                   </div>
                 )}
               </div>
             ) : (
-              <div className="space-y-4 py-2 text-center">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 text-center sm:px-6">
                 <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full border-4 border-primary/20 bg-primary/5">
                   <span className="font-display text-3xl font-black tabular-nums text-primary">
                     {autoSubmitIn}
@@ -2076,9 +2078,19 @@ function ExamPage() {
               </div>
             )}
 
-            <DialogFooter className="flex-col gap-2 sm:flex-row">
+            <DialogFooter className="shrink-0 flex-col gap-2 border-t border-border px-4 py-3 sm:flex-row sm:px-6 sm:py-4">
               {autoSubmitIn == null ? (
                 <>
+                  {/* A disabled button with no reason reads as a broken button. On a
+                      small phone the box it is waiting for can be scrolled out of
+                      sight, so the footer says which one. */}
+                  {(!ackOwn || (unansweredCount > 0 && !ackUnanswered)) && (
+                    <p className="order-first w-full text-center text-[11px] leading-snug text-muted-foreground sm:order-none sm:w-auto sm:flex-1 sm:text-left">
+                      {!ackOwn
+                        ? "Weka tiki kwenye «Majibu haya ni yangu mwenyewe»."
+                        : "Weka tiki kwenye «Ndiyo, nataka kutuma maswali bila jibu»."}
+                    </p>
+                  )}
                   <Button
                     type="button"
                     variant="outline"
@@ -2087,7 +2099,7 @@ function ExamPage() {
                       setAckOwn(false);
                       setAckUnanswered(false);
                     }}
-                    className="flex-1 rounded-xl"
+                    className="w-full rounded-xl sm:flex-1"
                   >
                     Rudi kwenye majibu
                   </Button>
@@ -2106,7 +2118,7 @@ function ExamPage() {
                       });
                       setAutoSubmitIn(5);
                     }}
-                    className="flex-1 rounded-xl bg-gradient-to-br from-primary to-primary/85 font-bold"
+                    className="w-full rounded-xl bg-gradient-to-br from-primary to-primary/85 font-bold sm:flex-1"
                   >
                     <Send className="mr-2 h-4 w-4" /> Ndiyo, tuma
                   </Button>
@@ -2133,7 +2145,7 @@ function ExamPage() {
         </Dialog>
 
         <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-          <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogContent className="dialog-fit-viewport max-w-3xl overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 <Eye className="h-5 w-5 text-primary" /> Hakiki Majibu Yako
