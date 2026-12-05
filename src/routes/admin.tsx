@@ -17,6 +17,7 @@ import {
   UsersRound,
   Copy,
   Film,
+  ShieldQuestion,
 } from "lucide-react";
 import {
   Sidebar,
@@ -46,6 +47,7 @@ const NAV = [
   { to: "/admin/pdf", label: "Assignment", icon: FileUp },
   { to: "/admin/group-assignments", label: "Kazi za Group", icon: UsersRound },
   { to: "/admin/requests", label: "Maombi", icon: Inbox },
+  { to: "/admin/appeals", label: "Malalamiko", icon: ShieldQuestion },
   { to: "/admin/issues", label: "Changamoto", icon: AlertTriangle },
   { to: "/admin/settings", label: "Mipangilio", icon: Settings },
 ];

@@ -16,6 +16,7 @@ import {
   Sparkles,
   ChevronLeft,
   ChevronRight,
+  ShieldQuestion,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
@@ -135,6 +136,11 @@ export function SiteHeader() {
                   icon: <Sparkles className="h-3.5 w-3.5" />,
                 },
                 { to: "/results", label: t("results") },
+                {
+                  to: "/appeal",
+                  label: t("nav_appeal"),
+                  icon: <ShieldQuestion className="h-3.5 w-3.5" />,
+                },
                 {
                   to: "/student",
                   label: t("nav_student"),

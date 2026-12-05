@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -806,13 +806,36 @@ function ResultsPage() {
                     </div>
                     <p className="mt-0.5 text-xs text-muted-foreground">
                       Matokeo ya mtihani huu yametangazwa, lakini mfumo hauna kumbukumbu ya majibu
-                      yako. Kama ulifanya mtihani huu, wasiliana na mwalimu au CR.
+                      yako.
                     </p>
+                    <Button asChild size="sm" variant="outline" className="mt-2 h-8 text-xs">
+                      <Link to="/appeal" search={{ exam: e.id }}>
+                        Nilifanya mtihani huu — wasilisha malalamiko
+                      </Link>
+                    </Button>
                   </div>
                 </CardContent>
               </Card>
             ))}
           </div>
+        )}
+        {!needsPin && (rows.length > 0 || missedExams.length > 0) && (
+          <Card className="mt-8 border-primary/20 bg-primary/5">
+            <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+              <div>
+                <p className="font-bold">Alama haziko sawa?</p>
+                <p className="text-xs text-muted-foreground">
+                  Kama ulifanya mtihani lakini alama hazionekani, wasilisha malalamiko. Mfumo
+                  unalinganisha na rekodi yako, na mwalimu anakujibu hapo.
+                </p>
+              </div>
+              <Button asChild size="sm">
+                <Link to="/appeal" search={{ exam: undefined }}>
+                  Wasilisha malalamiko
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
         )}
       </main>
     </div>

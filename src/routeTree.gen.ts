@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as AdminRouteImport } from './routes/admin'
+import { Route as AppealRouteImport } from './routes/appeal'
 import { Route as AttendanceRouteImport } from './routes/attendance'
 import { Route as CrRouteImport } from './routes/cr'
 import { Route as ElessonsRouteImport } from './routes/elessons'
@@ -26,6 +27,7 @@ import { Route as SemesterQuestionsRouteImport } from './routes/semester-questio
 import { Route as StudentRouteImport } from './routes/student'
 import { Route as TutorRouteImport } from './routes/tutor'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as AdminAppealsRouteImport } from './routes/admin.appeals'
 import { Route as AdminAttendanceRouteImport } from './routes/admin.attendance'
 import { Route as AdminDuplicatesRouteImport } from './routes/admin.duplicates'
 import { Route as AdminElessonsRouteImport } from './routes/admin.elessons'
@@ -54,6 +56,11 @@ const AccountRoute = AccountRouteImport.update({
 const AdminRoute = AdminRouteImport.update({
   id: '/admin',
   path: '/admin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppealRoute = AppealRouteImport.update({
+  id: '/appeal',
+  path: '/appeal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AttendanceRoute = AttendanceRouteImport.update({
@@ -124,6 +131,11 @@ const TutorRoute = TutorRouteImport.update({
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminAppealsRoute = AdminAppealsRouteImport.update({
+  id: '/appeals',
+  path: '/appeals',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminAttendanceRoute = AdminAttendanceRouteImport.update({
@@ -201,6 +213,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
   '/admin': typeof AdminRouteWithChildren
+  '/appeal': typeof AppealRoute
   '/attendance': typeof AttendanceRoute
   '/cr': typeof CrRoute
   '/elessons': typeof ElessonsRoute
@@ -214,6 +227,7 @@ export interface FileRoutesByFullPath {
   '/semester-questions': typeof SemesterQuestionsRoute
   '/student': typeof StudentRoute
   '/tutor': typeof TutorRoute
+  '/admin/appeals': typeof AdminAppealsRoute
   '/admin/attendance': typeof AdminAttendanceRoute
   '/admin/duplicates': typeof AdminDuplicatesRoute
   '/admin/elessons': typeof AdminElessonsRoute
@@ -233,6 +247,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/appeal': typeof AppealRoute
   '/attendance': typeof AttendanceRoute
   '/cr': typeof CrRoute
   '/elessons': typeof ElessonsRoute
@@ -246,6 +261,7 @@ export interface FileRoutesByTo {
   '/semester-questions': typeof SemesterQuestionsRoute
   '/student': typeof StudentRoute
   '/tutor': typeof TutorRoute
+  '/admin/appeals': typeof AdminAppealsRoute
   '/admin/attendance': typeof AdminAttendanceRoute
   '/admin/duplicates': typeof AdminDuplicatesRoute
   '/admin/elessons': typeof AdminElessonsRoute
@@ -267,6 +283,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
   '/admin': typeof AdminRouteWithChildren
+  '/appeal': typeof AppealRoute
   '/attendance': typeof AttendanceRoute
   '/cr': typeof CrRoute
   '/elessons': typeof ElessonsRoute
@@ -280,6 +297,7 @@ export interface FileRoutesById {
   '/semester-questions': typeof SemesterQuestionsRoute
   '/student': typeof StudentRoute
   '/tutor': typeof TutorRoute
+  '/admin/appeals': typeof AdminAppealsRoute
   '/admin/attendance': typeof AdminAttendanceRoute
   '/admin/duplicates': typeof AdminDuplicatesRoute
   '/admin/elessons': typeof AdminElessonsRoute
@@ -302,6 +320,7 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/admin'
+    | '/appeal'
     | '/attendance'
     | '/cr'
     | '/elessons'
@@ -315,6 +334,7 @@ export interface FileRouteTypes {
     | '/semester-questions'
     | '/student'
     | '/tutor'
+    | '/admin/appeals'
     | '/admin/attendance'
     | '/admin/duplicates'
     | '/admin/elessons'
@@ -334,6 +354,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/account'
+    | '/appeal'
     | '/attendance'
     | '/cr'
     | '/elessons'
@@ -347,6 +368,7 @@ export interface FileRouteTypes {
     | '/semester-questions'
     | '/student'
     | '/tutor'
+    | '/admin/appeals'
     | '/admin/attendance'
     | '/admin/duplicates'
     | '/admin/elessons'
@@ -367,6 +389,7 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/admin'
+    | '/appeal'
     | '/attendance'
     | '/cr'
     | '/elessons'
@@ -380,6 +403,7 @@ export interface FileRouteTypes {
     | '/semester-questions'
     | '/student'
     | '/tutor'
+    | '/admin/appeals'
     | '/admin/attendance'
     | '/admin/duplicates'
     | '/admin/elessons'
@@ -401,6 +425,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
   AdminRoute: typeof AdminRouteWithChildren
+  AppealRoute: typeof AppealRoute
   AttendanceRoute: typeof AttendanceRoute
   CrRoute: typeof CrRoute
   ElessonsRoute: typeof ElessonsRoute
@@ -439,6 +464,13 @@ declare module '@tanstack/react-router' {
       path: '/admin'
       fullPath: '/admin'
       preLoaderRoute: typeof AdminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/appeal': {
+      id: '/appeal'
+      path: '/appeal'
+      fullPath: '/appeal'
+      preLoaderRoute: typeof AppealRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/attendance': {
@@ -537,6 +569,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/appeals': {
+      id: '/admin/appeals'
+      path: '/appeals'
+      fullPath: '/admin/appeals'
+      preLoaderRoute: typeof AdminAppealsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/attendance': {
@@ -641,6 +680,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminRouteChildren {
+  AdminAppealsRoute: typeof AdminAppealsRoute
   AdminAttendanceRoute: typeof AdminAttendanceRoute
   AdminDuplicatesRoute: typeof AdminDuplicatesRoute
   AdminElessonsRoute: typeof AdminElessonsRoute
@@ -657,6 +697,7 @@ interface AdminRouteChildren {
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminAppealsRoute: AdminAppealsRoute,
   AdminAttendanceRoute: AdminAttendanceRoute,
   AdminDuplicatesRoute: AdminDuplicatesRoute,
   AdminElessonsRoute: AdminElessonsRoute,
@@ -678,6 +719,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
   AdminRoute: AdminRouteWithChildren,
+  AppealRoute: AppealRoute,
   AttendanceRoute: AttendanceRoute,
   CrRoute: CrRoute,
   ElessonsRoute: ElessonsRoute,
