@@ -8,6 +8,75 @@ export type Database = {
   };
   public: {
     Tables: {
+      appeals: {
+        Row: {
+          admin_note: string | null;
+          admin_seen_at: string | null;
+          created_at: string;
+          exam_id: string;
+          finding: Json;
+          id: string;
+          reason: string;
+          reg_no: string;
+          status: string;
+          student_id: string | null;
+          student_seen_at: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          admin_note?: string | null;
+          admin_seen_at?: string | null;
+          created_at?: string;
+          exam_id: string;
+          finding?: Json;
+          id?: string;
+          reason: string;
+          reg_no: string;
+          status?: string;
+          student_id?: string | null;
+          student_seen_at?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          admin_note?: string | null;
+          admin_seen_at?: string | null;
+          created_at?: string;
+          exam_id?: string;
+          finding?: Json;
+          id?: string;
+          reason?: string;
+          reg_no?: string;
+          status?: string;
+          student_id?: string | null;
+          student_seen_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      appeal_messages: {
+        Row: {
+          appeal_id: string;
+          author: string;
+          body: string;
+          created_at: string;
+          id: string;
+        };
+        Insert: {
+          appeal_id: string;
+          author: string;
+          body: string;
+          created_at?: string;
+          id?: string;
+        };
+        Update: {
+          appeal_id?: string;
+          author?: string;
+          body?: string;
+          created_at?: string;
+          id?: string;
+        };
+        Relationships: [];
+      };
       announcements: {
         Row: {
           active: boolean;
