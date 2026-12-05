@@ -2656,3 +2656,23 @@ until the roll is complete (it used to stop at 500), the live panel pages to
 200,000 open papers, and the seminar/group dropdowns page instead of stopping at
 4,000 students. The only remaining ceiling is the Supabase plan's concurrent
 connections and disk: a submission averages ~6 KB, so 10,000 papers is ~60 MB.
+
+## Identifying a student
+
+One search serves every screen that asks "who are you": `findStudentsByQuery`
+(`src/lib/studentSearch.ts`) over the rules in `src/lib/studentLookup.ts`.
+
+- The rules are pure and live apart from the query so they can be tested without
+  a database (`studentLookup.test.ts`).
+- A term is matched against `reg_no`, `full_name`, and — when it carries no
+  letters — `phone`. Phones are compared by their **last nine digits**, because
+  `0781535530`, `0781 535 530`, `+255781535530` and `781535530` are one number
+  spelled four ways. A term with letters (`MUM2025-04-14106`, eleven digits) is
+  never read as a phone.
+- An exact Reg Namba confirms the student outright. An exact phone does too, but
+  only when it fits a single row: a family phone that fits two students goes back
+  as a list, and the student picks.
+- `loadPaper` accepts either spelling for the identity saved in `student_reg`.
+
+The record is shown by `StudentIdentityCard` (`src/components/`) — one card, name
+first, then a chip per fact — on `/exams` and on the exam start screen.
