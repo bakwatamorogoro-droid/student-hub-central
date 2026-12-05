@@ -63,7 +63,9 @@ function num(value: unknown): number | null {
  * the panel silently under-counted. Ordered by `id` so the pages do not overlap.
  */
 const PAGE_SIZE = 1000;
-const MAX_PAGES = 20;
+// 1,000 rows a page: this is 200,000 papers writing at the same time. The cap
+// exists so a broken filter cannot loop forever, not to bound the cohort.
+const MAX_PAGES = 200;
 
 async function fetchSubmissionRows(ids: string[]): Promise<SubmissionRow[]> {
   const optional = [
@@ -164,33 +166,55 @@ export type FinishedStudent = {
  */
 export async function fetchFinishedStudents(
   examId: string,
-  limit = 500,
+  pageSize = PAGE_SIZE,
 ): Promise<FinishedStudent[]> {
   const base = "id, exam_id, student_id, reg_no, submitted_at, score, max_score";
   const withName = `${base}, students(full_name)`;
 
-  const run = (columns: string) =>
+  // Every finished paper, not the first page of them. A 10,000-student exam has
+  // 10,000 finished rows, and PostgREST stops at 1,000 per response — the old
+  // `limit(500)` showed a tenth of the roll and called it the roll.
+  // `id` breaks ties on `submitted_at` so pages cannot overlap or skip.
+  const run = (columns: string, from: number) =>
     supabase
       .from("submissions")
       .select(columns)
       .eq("exam_id", examId)
       .not("submitted_at", "is", null)
       .order("submitted_at", { ascending: false })
-      .limit(limit);
+      .order("id", { ascending: true })
+      .range(from, from + pageSize - 1);
 
-  let res = await run(withName);
-  if (res.error) {
-    if (!namesColumn(res.error, "students")) return [];
-    res = await run(base);
+  const readAll = async (
+    columns: string,
+  ): Promise<{ rows: Array<Record<string, unknown> & { students?: unknown }>; error: unknown }> => {
+    const rows: Array<Record<string, unknown> & { students?: unknown }> = [];
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const from = page * pageSize;
+      const { data, error } = await run(columns, from);
+      if (error) return { rows, error };
+      const batch = (data ?? []) as unknown as Array<
+        Record<string, unknown> & { students?: unknown }
+      >;
+      rows.push(...batch);
+      if (batch.length < pageSize) break;
+    }
+    return { rows, error: null };
+  };
+
+  let { rows, error } = await readAll(withName);
+  if (error) {
+    // An unavailable embed is the only thing worth retrying without: the rows are
+    // the point, the names are a nicety.
+    if (!namesColumn(error, "students")) return [];
+    ({ rows } = await readAll(base));
   }
-  const rows = (res.data ?? []) as unknown as Array<
-    Record<string, unknown> & { students?: unknown }
-  >;
   if (rows.length === 0) return [];
 
-  // Names come with the rows when the embed is available; otherwise one batched lookup.
-  const needNames = rows.some((r) => !embeddedName(r.students));
-  const byId = needNames ? await fetchStudentNames(rows.map((r) => str(r.student_id))) : new Map();
+  // Names come with the rows when the embed is available; otherwise one batched
+  // lookup, and only for the rows that arrived without one.
+  const nameless = rows.filter((r) => !embeddedName(r.students)).map((r) => str(r.student_id));
+  const byId = nameless.length > 0 ? await fetchStudentNames(nameless) : new Map<string, string>();
 
   return rows.map((r) => ({
     submissionId: str(r.id),

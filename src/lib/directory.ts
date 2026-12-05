@@ -31,14 +31,32 @@ function merge(...lists: (string[] | null | undefined)[]): string[] {
   });
 }
 
+/**
+ * Every value a column takes, for the dropdowns.
+ *
+ * Paged rather than capped: `limit(4000)` silently dropped the seminars and groups
+ * of the students past the four-thousandth row, so a large intake could not be
+ * registered into a group that already existed. Ordered by the column so the pages
+ * do not overlap, and the loop stops when a page comes back short.
+ */
 async function distinct(column: "semina" | "student_group" | "course"): Promise<string[]> {
-  const { data, error } = await supabase
-    .from("students")
-    .select(column)
-    .not(column, "is", null)
-    .limit(4000);
-  if (error) return [];
-  return (data as unknown as Record<string, string>[]).map((r) => r[column]);
+  const PAGE = 1000;
+  const MAX_PAGES = 200;
+  const values: string[] = [];
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const from = page * PAGE;
+    const { data, error } = await supabase
+      .from("students")
+      .select(column)
+      .not(column, "is", null)
+      .order(column, { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) return values;
+    const rows = (data ?? []) as unknown as Record<string, string>[];
+    values.push(...rows.map((r) => r[column]));
+    if (rows.length < PAGE) break;
+  }
+  return values;
 }
 
 export async function loadDirectory(
