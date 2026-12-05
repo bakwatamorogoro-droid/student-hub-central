@@ -29,6 +29,7 @@ import {
 } from "@/lib/appeals";
 import { formatAcademicSummary } from "@/lib/academicTargeting";
 import { announceAppealsSeen } from "@/lib/appealNotifications";
+import { appealWindow, formatAppealWindow, type AppealWindow } from "@/lib/appealWindow";
 import {
   appealCounts,
   initials,
@@ -52,6 +53,7 @@ import {
   MessageSquare,
   Send,
   ShieldQuestion,
+  Timer,
   XCircle,
 } from "lucide-react";
 
@@ -82,6 +84,7 @@ type ExamRow = {
   end_time: string | null;
   published: boolean | null;
   results_published: boolean;
+  results_published_at: string | null;
 };
 
 type SubmissionRow = {
@@ -153,6 +156,12 @@ function AppealPage() {
   const [sending, setSending] = useState(false);
   const [truthConfirmed, setTruthConfirmed] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
 
   const refreshAppeals = useCallback(async (regNo: string) => {
     const res = await loadStudentAppeals(regNo);
@@ -168,7 +177,9 @@ function AppealPage() {
         const [{ data: examRows }, { data: subRows }] = await Promise.all([
           supabase
             .from("exams")
-            .select("id, title, test_number, created_at, end_time, published, results_published")
+            .select(
+              "id, title, test_number, created_at, end_time, published, results_published, results_published_at",
+            )
             .eq("published", true)
             // A student may only complain about marks they are allowed to see.
             .eq("results_published", true)
@@ -270,6 +281,11 @@ function AppealPage() {
     if (!student) return;
     if (!pickedExam) return toast.error("Chagua mtihani kwanza.");
     if (!reason) return toast.error("Chagua sababu moja.");
+    if (pickedWindow && !pickedWindow.open) {
+      return toast.error(
+        "Muda wa kuwasilisha malalamiko ya mtihani huu umekwisha (siku moja baada ya matokeo kutangazwa).",
+      );
+    }
     setBusy(true);
     const exam = exams.find((e) => e.id === pickedExam);
     const res = await submitAppeal({
@@ -296,6 +312,21 @@ function AppealPage() {
     });
     return m;
   }, [exams]);
+
+  // One day from publication, then the window shuts by itself.
+  const windows = useMemo(() => {
+    const m: Record<string, AppealWindow> = {};
+    for (const e of exams) m[e.id] = appealWindow(e.results_published_at, now);
+    return m;
+  }, [exams, now]);
+
+  const pickedWindow = pickedExam ? windows[pickedExam] : undefined;
+  // The clock shows the paper the student is on, else the next one still open.
+  const clockExam =
+    (pickedExam ? examById[pickedExam] : undefined) ??
+    exams.find((e) => windows[e.id]?.open) ??
+    exams[0];
+  const clockWindow = clockExam ? windows[clockExam.id] : undefined;
 
   const liveAppeal = appeals.find((a) => isOpenStatus(a.status));
   const openAppealExamIds = new Set(
@@ -691,6 +722,43 @@ function AppealPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
+                {clockExam && clockWindow && (
+                  <div
+                    className={`rounded-2xl border-2 p-3 ${
+                      clockWindow.open
+                        ? "border-amber-300/70 bg-gradient-to-br from-amber-50 to-card"
+                        : "border-rose-300/70 bg-gradient-to-br from-rose-50 to-card"
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider ${
+                          clockWindow.open ? "text-amber-900" : "text-rose-900"
+                        }`}
+                      >
+                        <Timer className="h-3.5 w-3.5" />
+                        {clockWindow.open ? "Muda wa malalamiko" : "Muda umekwisha"}
+                      </span>
+                      <span className="truncate text-xs font-semibold text-muted-foreground">
+                        {examName(clockExam)}
+                      </span>
+                    </div>
+                    {clockWindow.open ? (
+                      <div className="mt-2">
+                        <Countdown window={clockWindow} />
+                        <p className="mt-1.5 text-[11px] text-amber-900/80">
+                          Malalamiko hufungwa saa 24 baada ya matokeo kutangazwa.
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-xs text-rose-900">
+                        Malalamiko mapya ya mtihani huu hayakubaliki tena. Unaweza kuona majibu
+                        uliyopewa awali chini.
+                      </p>
+                    )}
+                  </div>
+                )}
+
                 <div>
                   <StepTitle n={1} text="Chagua mtihani" />
                   <div className="mt-2 max-h-72 space-y-2 overflow-y-auto rounded-2xl border border-border/60 bg-muted/20 p-2">
@@ -703,6 +771,8 @@ function AppealPage() {
                       const sub = subs[e.id];
                       const hasLive = openAppealExamIds.has(e.id);
                       const picked = pickedExam === e.id;
+                      const win = windows[e.id];
+                      const closed = !!win && !win.open;
                       const scoreText = sub
                         ? sub.score === null
                           ? "Uliweka jibu · halijahakikiwa"
@@ -714,13 +784,13 @@ function AppealPage() {
                         <button
                           key={e.id}
                           type="button"
-                          disabled={hasLive}
+                          disabled={hasLive || closed}
                           onClick={() => setPickedExam(e.id)}
                           className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
                             picked
                               ? "border-primary bg-primary/5 shadow-sm"
                               : "border-border/60 bg-card hover:bg-muted/40"
-                          } ${hasLive ? "cursor-not-allowed opacity-55" : ""}`}
+                          } ${hasLive || closed ? "cursor-not-allowed opacity-55" : ""}`}
                         >
                           <span
                             className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${
@@ -738,6 +808,11 @@ function AppealPage() {
                             <span className="block truncate text-xs text-muted-foreground">
                               {scoreText}
                               {hasLive ? " · Una malalamiko yanayoendelea" : ""}
+                              {!hasLive && win?.deadline != null
+                                ? closed
+                                  ? " · Muda umekwisha"
+                                  : ` · Muda: ${formatAppealWindow(win)}`
+                                : ""}
                             </span>
                           </span>
                         </button>
@@ -806,7 +881,13 @@ function AppealPage() {
                     className="mt-3 w-full"
                     size="lg"
                     onClick={() => void file()}
-                    disabled={busy || !pickedExam || !reason || !truthConfirmed}
+                    disabled={
+                      busy ||
+                      !pickedExam ||
+                      !reason ||
+                      !truthConfirmed ||
+                      (!!pickedWindow && !pickedWindow.open)
+                    }
                   >
                     {busy ? (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -852,6 +933,32 @@ function StatChip({
       <span className="text-base font-black leading-none tabular-nums">{value}</span>
       {label}
     </span>
+  );
+}
+
+function Countdown({ window }: { window: AppealWindow }) {
+  const cells = [
+    { label: "Siku", value: window.days },
+    { label: "Saa", value: window.hours },
+    { label: "Dakika", value: window.minutes },
+    { label: "Sekunde", value: window.seconds },
+  ];
+  return (
+    <div className="flex gap-1.5">
+      {cells.map((c) => (
+        <div
+          key={c.label}
+          className="flex-1 rounded-xl border border-amber-300/60 bg-background px-1.5 py-1.5 text-center shadow-sm"
+        >
+          <div className="font-mono text-xl font-black leading-none tabular-nums text-amber-950">
+            {String(c.value).padStart(2, "0")}
+          </div>
+          <div className="mt-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-900/70">
+            {c.label}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 

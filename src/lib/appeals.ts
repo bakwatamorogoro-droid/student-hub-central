@@ -229,6 +229,9 @@ export async function setAppealStatus(
  * Results stay hidden from students until the teacher publishes them; an appeal
  * is not a way to read a score early. The teacher decides when the paper goes
  * public, from the appeal they are answering.
+ *
+ * Publishing also starts the appeal clock: one day from now, then the window
+ * shuts on its own. Hiding and republishing therefore gives a fresh day.
  */
 export async function setExamResultsPublished(
   examId: string,
@@ -236,7 +239,10 @@ export async function setExamResultsPublished(
 ): Promise<{ ok: boolean; message?: string }> {
   const { error } = await (supabase as any)
     .from("exams")
-    .update({ results_published: published })
+    .update({
+      results_published: published,
+      results_published_at: published ? new Date().toISOString() : null,
+    })
     .eq("id", examId);
   if (error) return { ok: false, message: error.message };
   return { ok: true };

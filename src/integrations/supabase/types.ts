@@ -409,6 +409,7 @@ export type Database = {
           require_gps: boolean;
           require_signature: boolean;
           results_published: boolean;
+          results_published_at: string | null;
           revision_open: boolean;
           start_time: string | null;
           target_academic_year: string | null;
@@ -442,6 +443,7 @@ export type Database = {
           require_gps?: boolean;
           require_signature?: boolean;
           results_published?: boolean;
+          results_published_at?: string | null;
           revision_open?: boolean;
           start_time?: string | null;
           target_academic_year?: string | null;
@@ -475,6 +477,7 @@ export type Database = {
           require_gps?: boolean;
           require_signature?: boolean;
           results_published?: boolean;
+          results_published_at?: string | null;
           revision_open?: boolean;
           start_time?: string | null;
           target_academic_year?: string | null;

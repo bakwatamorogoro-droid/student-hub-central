@@ -2864,6 +2864,23 @@ are, on `/results`:
   banner when the migration has not run (`revision_open` missing) instead of an
   empty list.
 
+### An appeal lives for one day, then shuts itself
+
+Publishing marks starts a clock: `exams.results_published_at` is stamped by
+`setExamResultsPublished`, and appeals close 24 hours later — no cron, no
+teacher action. `appealWindow` (`src/lib/appealWindow.ts`) is the single source
+of that arithmetic; the page ticks it once a second and the tests pin its edges
+(exactly 24h = closed, missing publish time = open).
+
+- `/appeal` shows the countdown above the paper list (Siku/Saa/Dakika/Sekunde),
+  a "Muda umekwisha" chip on each expired paper, and disables both the row and
+  the submit button once the day is over. Answers already given stay readable.
+- The database enforces the same deadline with the `appeals_within_window`
+  trigger (`20261207093000_appeal_window.sql`), so a student cannot file by
+  calling the API directly. Hiding and republishing marks gives a fresh day.
+- A paper published before the column existed has no start time; the window is
+  then treated as open rather than punishing the student for our missing data.
+
 ### Marks are private until the teacher publishes them
 
 `exams.results_published` is the only switch that lets a student read a score.

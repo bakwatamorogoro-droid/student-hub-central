@@ -19,6 +19,7 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  Timer,
   Users,
 } from "lucide-react";
 
@@ -36,6 +37,7 @@ type ExamRow = {
   created_at: string;
   published: boolean;
   results_published: boolean;
+  results_published_at: string | null;
   revision_open: boolean;
 };
 
@@ -51,7 +53,9 @@ function Page() {
     setLoading(true);
     const { data, error } = await supabase
       .from("exams")
-      .select("id, title, test_number, created_at, published, results_published, revision_open")
+      .select(
+        "id, title, test_number, created_at, published, results_published, results_published_at, revision_open",
+      )
       .eq("published", true)
       .order("created_at", { ascending: false })
       .limit(120);
@@ -225,6 +229,15 @@ function Page() {
                       <Users className="h-3 w-3" /> {counts[exam.id] ?? 0} wamefanya
                     </span>
                   </p>
+                  {exam.results_published && exam.results_published_at && (
+                    <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800">
+                      <Timer className="h-3 w-3" />
+                      Malalamiko yanafungwa{" "}
+                      {new Date(
+                        new Date(exam.results_published_at).getTime() + 24 * 60 * 60 * 1000,
+                      ).toLocaleString()}
+                    </p>
+                  )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 md:justify-end">
                   <label className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs font-semibold">
