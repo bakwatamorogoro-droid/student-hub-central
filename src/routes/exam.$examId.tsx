@@ -85,6 +85,7 @@ import {
 import { monitorAudio, talkingShare, type AudioVerdict } from "@/lib/proctorAudio";
 import { storageGet, storageRemove, storageSet } from "@/lib/safe-storage";
 import { HEARTBEAT_MS, touchSubmission, writeLiveLocation } from "@/lib/liveExamsApi";
+import { DB_DOWN_MESSAGE, isDbDownMessage } from "@/lib/dbStatus";
 import {
   earliestDeadline,
   formatEatFull,
@@ -277,7 +278,14 @@ function ExamPage() {
         .eq("exam_id", examId)
         .order("position");
 
-      const { data: s } = await studentReq;
+      const { data: s, error: studentError } = await studentReq;
+      // An unreachable database returns no row either. Saying "hujajisajili" then
+      // tells a registered student their record is gone and sends them to
+      // register again, which is the worst possible answer during an outage.
+      if (isDbDownMessage(studentError?.message)) {
+        toast.error(DB_DOWN_MESSAGE);
+        return false;
+      }
       if (!s) {
         toast.error("Hujajisajili");
         nav({ to: "/register" });
@@ -285,7 +293,11 @@ function ExamPage() {
       }
       // Kifaa chochote kinaruhusiwa - hakuna kizuizi cha device
       setStudent(s);
-      const { data: e } = await examReq;
+      const { data: e, error: examError } = await examReq;
+      if (isDbDownMessage(examError?.message)) {
+        toast.error(DB_DOWN_MESSAGE);
+        return false;
+      }
       if (!e) {
         toast.error("Mtihani haupo");
         nav({ to: "/exams" });
@@ -320,6 +332,9 @@ function ExamPage() {
           .eq("id", 1)
           .maybeSingle();
         if (!full.error && full.data) return full.data as Record<string, unknown>;
+        // No point asking again with fewer columns when the server is not
+        // answering: the retry would cost another timeout and return the same.
+        if (isDbDownMessage(full.error?.message)) return null;
         const lean = await supabase
           .from("app_settings")
           .select("attendance_lat,attendance_lng")

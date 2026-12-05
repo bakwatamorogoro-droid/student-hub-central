@@ -5,6 +5,7 @@ import { I18nProvider, useI18n } from "@/lib/i18n";
 import { LockGate } from "@/components/LockGate";
 import { PageLoader } from "@/components/PageLoader";
 import { WelcomeAgain } from "@/components/WelcomeAgain";
+import { DatabaseStatusBanner } from "@/components/DatabaseStatusBanner";
 
 function NotFoundComponent() {
   return (
@@ -81,6 +82,7 @@ function RootComponent() {
       {/* Above the loader: on a cold visit both would otherwise fight for the
           same moment, and the greeting is the one the visitor should see. */}
       <WelcomeAgain />
+      <DatabaseStatusBanner />
       <PageLoader />
     </I18nProvider>
   );

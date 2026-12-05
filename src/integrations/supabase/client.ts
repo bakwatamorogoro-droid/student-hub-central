@@ -2,6 +2,7 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 import { brokeredPreviewStorage } from './previewAuthStorage';
+import { createResilientFetch } from '@/lib/resilientFetch';
 
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith('sb_publishable_') || value.startsWith('sb_secret_');
@@ -46,8 +47,14 @@ function createSupabaseClient() {
 
   return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     global: {
-      fetch: createSupabaseFetch(SUPABASE_PUBLISHABLE_KEY),
+      // Timeout + one retry for reads: a dead database must fail in seconds with
+      // a message the UI can show, not hang until Cloudflare cuts the socket.
+      fetch: createResilientFetch(createSupabaseFetch(SUPABASE_PUBLISHABLE_KEY)),
     },
+    // PostgREST retries a failed GET three more times on its own (1 s, 2 s, 4 s
+    // backoff). Stacked on the retry above that turned one dead query into seven
+    // attempts and 106 s of waiting. One retry is the whole budget.
+    db: { retry: false },
     auth: {
       storage: brokeredPreviewStorage(),
       persistSession: true,

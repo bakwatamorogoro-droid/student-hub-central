@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { confirmAction } from "@/lib/alerts";
+import { getDbStatus } from "@/lib/dbStatus";
 import { forceSubmitSubmission, fetchFinishedStudents, loadLiveExams } from "@/lib/liveExamsApi";
 import type { FinishedStudent } from "@/lib/liveExamsApi";
 import type { LiveExam, LiveStudent } from "@/lib/liveExams";
@@ -34,7 +35,15 @@ export function LiveExamPanel() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const lastAttempt = useRef(0);
+
   const load = useCallback(async () => {
+    // A query against a database that is not answering costs a 12-second timeout
+    // plus a retry, so a 15-second poll would stack the next attempt on top of the
+    // last one. While the database is down the panel probes once a minute instead,
+    // which is also how it notices the outage ending.
+    if (getDbStatus() === "down" && Date.now() - lastAttempt.current < 60_000) return;
+    lastAttempt.current = Date.now();
     try {
       setExams(await loadLiveExams());
     } catch {

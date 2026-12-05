@@ -26,7 +26,8 @@ import { gradeShortAnswer } from "@/lib/grading.functions";
 import { buildReferenceAnswer } from "@/lib/referenceAnswer";
 import { formatAnswerForPaper } from "@/lib/examQuestions";
 import { quranUrl } from "@/lib/quranApi";
-import { findStudentsByQuery } from "@/lib/studentSearch";
+import { findStudentsByQueryDetailed } from "@/lib/studentSearch";
+import { DB_DOWN_MESSAGE } from "@/lib/dbStatus";
 import { verifyStudentByPhone } from "@/lib/studentAccount";
 import { StudentMatchesPicker } from "@/components/StudentMatchesPicker";
 import { formatAcademicSummary } from "@/lib/academicTargeting";
@@ -266,7 +267,13 @@ function ResultsPage() {
     setMissedExams([]);
     setQuestionsByExam({});
     setGroupTotals({});
-    const results = await findStudentsByQuery(reg);
+    const { rows: found, dbDown } = await findStudentsByQueryDetailed(reg);
+    const results = found;
+    if (dbDown) {
+      toast.error(DB_DOWN_MESSAGE);
+      setSearched(true);
+      return;
+    }
     if (results.length === 0) {
       toast.error("Hakuna mwanafunzi anayelingana.");
       setStudent(null);

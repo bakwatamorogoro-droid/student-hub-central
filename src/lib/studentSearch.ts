@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { isDbDownMessage } from "@/lib/dbStatus";
 import { pickExactMatches, searchFilters } from "@/lib/studentLookup";
 
 /**
@@ -16,11 +17,26 @@ import { pickExactMatches, searchFilters } from "@/lib/studentLookup";
  * single match or show a picker so the student confirms it is them.
  */
 export async function findStudentsByQuery(q: string): Promise<any[]> {
+  const { rows } = await findStudentsByQueryDetailed(q);
+  return rows;
+}
+
+/**
+ * The same lookup, but it also says whether the database answered at all.
+ *
+ * `[]` means two very different things: "no such student" and "I could not ask".
+ * A student who typed their own Reg Namba correctly and is told they do not
+ * exist has been told their record is gone — the one message not to send during
+ * an outage. Screens that show that sentence use this form instead.
+ */
+export async function findStudentsByQueryDetailed(
+  q: string,
+): Promise<{ rows: any[]; dbDown: boolean }> {
   const term = q.trim();
-  if (!term) return [];
+  if (!term) return { rows: [], dbDown: false };
 
   const filters = searchFilters(term);
-  if (filters.length === 0) return [];
+  if (filters.length === 0) return { rows: [], dbDown: false };
 
   const { data, error } = await supabase
     .from("students")
@@ -28,7 +44,10 @@ export async function findStudentsByQuery(q: string): Promise<any[]> {
     .or(filters.join(","))
     .order("full_name")
     .limit(200);
-  if (error) return [];
+  if (error) return { rows: [], dbDown: isDbDownMessage(error.message) };
 
-  return pickExactMatches((data || []) as Array<{ reg_no?: string | null }>, term);
+  return {
+    rows: pickExactMatches((data || []) as Array<{ reg_no?: string | null }>, term),
+    dbDown: false,
+  };
 }

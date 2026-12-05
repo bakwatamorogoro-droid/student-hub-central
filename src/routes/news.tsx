@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { DB_DOWN_MESSAGE, isDbDownMessage } from "@/lib/dbStatus";
 import { hasContent, liveNews, type AnnouncementRow, type NewsItem } from "@/lib/news";
 import { useI18n } from "@/lib/i18n";
 import {
@@ -65,6 +66,14 @@ function Page() {
 
       let rows = full.data as AnnouncementRow[] | null;
       if (full.error) {
+        // An unreachable database is not a missing column. Falling back here
+        // spends a second timeout to learn the same thing, which is how a 12 s
+        // wait became 50 s on the page a parent opens to read notices.
+        if (isDbDownMessage(full.error.message)) {
+          setError(DB_DOWN_MESSAGE);
+          setItems([]);
+          return;
+        }
         const narrow = await supabase
           .from("announcements")
           .select("id, title, message, pdf_url, created_at, expires_at, active")
