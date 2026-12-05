@@ -1,15 +1,10 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { ReviewQuestion } from "@/lib/examReview";
-import { partitionRevision } from "@/lib/revisionView";
-import type { RevisionExam, RevisionSubmission, RevisionView } from "@/lib/revisionView";
+import { practicePapers } from "@/lib/revisionView";
+import type { RevisionCard, RevisionExam, RevisionSubmission } from "@/lib/revisionView";
 
-export type {
-  RevisionExam,
-  RevisionSubmission,
-  RevisionCard,
-  RevisionView,
-} from "@/lib/revisionView";
-export { partitionRevision } from "@/lib/revisionView";
+export type { RevisionExam, RevisionSubmission, RevisionCard } from "@/lib/revisionView";
+export { practicePapers } from "@/lib/revisionView";
 
 const EXAM_COLUMNS = "id, title, test_number, created_at, results_published, revision_open";
 
@@ -30,7 +25,7 @@ async function loadExams(): Promise<RevisionExam[]> {
   if (!error) return (data || []) as RevisionExam[];
 
   // Production may not have run the revision migration yet. Behave as before it
-  // existed — revision follows the marks — instead of showing an empty page.
+  // existed — revision follows the marks — instead of showing an empty list.
   if (!isMissingColumn(error)) throw error;
   const { data: legacy, error: legacyError } = await supabase
     .from("exams")
@@ -55,10 +50,10 @@ async function loadSubmissions(regNo: string): Promise<RevisionSubmission[]> {
   return (data || []) as RevisionSubmission[];
 }
 
-/** Everything the student page needs, in two requests. */
-export async function loadRevision(regNo: string): Promise<RevisionView> {
+/** Papers opened for review while their marks are still hidden. */
+export async function loadPracticePapers(regNo: string): Promise<RevisionCard[]> {
   const [exams, submissions] = await Promise.all([loadExams(), loadSubmissions(regNo)]);
-  return partitionRevision(exams, submissions);
+  return practicePapers(exams, submissions);
 }
 
 /** The questions for the papers the student may read. */

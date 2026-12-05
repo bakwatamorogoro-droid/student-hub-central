@@ -38,9 +38,8 @@ import { formatAcademicSummary } from "@/lib/academicTargeting";
 import { testLabel } from "@/lib/examCatalog";
 import { toast } from "@/lib/toast";
 import { storageGet, storageSet } from "@/lib/safe-storage";
+import { PracticeReview } from "@/components/PracticeReview";
 import { evaluateSubmission } from "@/lib/examReview";
-
-
 
 /**
  * The model answer and the evidence for a question the student is reviewing.
@@ -202,7 +201,7 @@ function ResultsPage() {
     const r = s.reg_no.toUpperCase();
     const { data } = await supabase
       .from("submissions")
-      .select("*, exams!inner(title, results_published, quiz_mode)")
+      .select("*, exams!inner(title, results_published, quiz_mode, revision_open)")
       .eq("reg_no", r)
       .order("submitted_at", { ascending: false });
     const published = (data || []).filter((x: any) => x.exams.results_published);
@@ -685,24 +684,29 @@ function ResultsPage() {
                       </div>
                     </div>
 
-                    {evals.length > 0 && (
-                      <button
-                        onClick={() => setOpen((o) => ({ ...o, [r.id]: !o[r.id] }))}
-                        className="mt-3 w-full flex items-center justify-center gap-1 text-xs font-bold text-primary py-2 rounded bg-primary/10 hover:bg-primary/20 transition"
-                      >
-                        {isOpen ? (
-                          <>
-                            <ChevronUp className="h-3 w-3" /> Ficha muhtasari
-                          </>
-                        ) : (
-                          <>
-                            <ChevronDown className="h-3 w-3" /> Angalia makosa na majibu sahihi
-                          </>
-                        )}
-                      </button>
-                    )}
+                    {evals.length > 0 &&
+                      (r.exams.revision_open ? (
+                        <button
+                          onClick={() => setOpen((o) => ({ ...o, [r.id]: !o[r.id] }))}
+                          className="mt-3 w-full flex items-center justify-center gap-1 text-xs font-bold text-primary py-2 rounded bg-primary/10 hover:bg-primary/20 transition"
+                        >
+                          {isOpen ? (
+                            <>
+                              <ChevronUp className="h-3 w-3" /> Ficha muhtasari
+                            </>
+                          ) : (
+                            <>
+                              <ChevronDown className="h-3 w-3" /> Angalia makosa na majibu sahihi
+                            </>
+                          )}
+                        </button>
+                      ) : (
+                        <div className="mt-3 flex w-full items-center justify-center gap-1.5 rounded bg-muted py-2 text-xs font-semibold text-muted-foreground">
+                          <Lock className="h-3 w-3" /> Marudio bado yamefungwa na mwalimu
+                        </div>
+                      ))}
 
-                    {isOpen && (
+                    {isOpen && r.exams.revision_open && (
                       <div className="mt-3 space-y-2">
                         {evals.map((e, i) => {
                           const fb = (r.ai_feedback || {})[e.q.id];
@@ -798,6 +802,8 @@ function ResultsPage() {
             })}
           </div>
         )}
+
+        {!needsPin && student && <PracticeReview regNo={student.reg_no} />}
 
         {!needsPin && missedExams.length > 0 && (
           <div className="mt-8 space-y-3">

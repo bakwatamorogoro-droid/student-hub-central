@@ -167,7 +167,6 @@ const dict: Record<string, { sw: string; en: string }> = {
   nav_news: { sw: "Habari", en: "News" },
   nav_tutor: { sw: "OpenTutor", en: "OpenTutor" },
   nav_appeal: { sw: "Malalamiko", en: "Appeals" },
-  nav_revision: { sw: "Marudio", en: "Revision" },
   attendance_card_sub: { sw: "Skani QR na uhudhurie.", en: "Scan the QR to check in." },
   attendance_open_now: { sw: "Hudhuria sasa", en: "Check in now" },
   attendance_kicker: { sw: "Kipindi", en: "Session" },

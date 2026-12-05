@@ -149,8 +149,9 @@ function Page() {
               Marudio na Matokeo
             </h1>
             <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              Vitufe viwili kwa kila karatasi: alama zionekane, na marudio yafunguliwe. Mwanafunzi
-              akifungua marudio anaona swali, jibu lake na jibu sahihi.
+              Vitufe viwili kwa kila karatasi: alama zionekane kwenye Matokeo, na marudio
+              yafunguliwe. Marudio yakifunguliwa, mwanafunzi anabonyeza "Angalia makosa na majibu
+              sahihi" chini ya alama yake na kuona swali, jibu lake na jibu sahihi.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 md:shrink-0">
@@ -264,8 +265,9 @@ function Page() {
       )}
 
       <p className="px-1 text-xs text-muted-foreground">
-        Marudio ni ya ziada: unaweza kutangaza alama na kuacha marudio yamefungwa, au kufungua
-        marudio ya karatasi ambayo alama zake bado hazijatangazwa.
+        Marudio ni ya ziada: unaweza kutangaza alama na kuacha majibu yamefungwa (mwanafunzi anaona
+        alama tu), au kufungua marudio ya karatasi ambayo alama zake bado hazijatangazwa — karatasi
+        hiyo itaonekana chini ya Matokeo bila alama.
       </p>
     </div>
   );

@@ -23,7 +23,6 @@ import { Route as PdfQuizRouteImport } from './routes/pdf-quiz'
 import { Route as QuizRouteImport } from './routes/quiz'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ResultsRouteImport } from './routes/results'
-import { Route as RevisionRouteImport } from './routes/revision'
 import { Route as SemesterQuestionsRouteImport } from './routes/semester-questions'
 import { Route as StudentRouteImport } from './routes/student'
 import { Route as TutorRouteImport } from './routes/tutor'
@@ -113,11 +112,6 @@ const RegisterRoute = RegisterRouteImport.update({
 const ResultsRoute = ResultsRouteImport.update({
   id: '/results',
   path: '/results',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const RevisionRoute = RevisionRouteImport.update({
-  id: '/revision',
-  path: '/revision',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SemesterQuestionsRoute = SemesterQuestionsRouteImport.update({
@@ -236,7 +230,6 @@ export interface FileRoutesByFullPath {
   '/quiz': typeof QuizRoute
   '/register': typeof RegisterRoute
   '/results': typeof ResultsRoute
-  '/revision': typeof RevisionRoute
   '/semester-questions': typeof SemesterQuestionsRoute
   '/student': typeof StudentRoute
   '/tutor': typeof TutorRoute
@@ -272,7 +265,6 @@ export interface FileRoutesByTo {
   '/quiz': typeof QuizRoute
   '/register': typeof RegisterRoute
   '/results': typeof ResultsRoute
-  '/revision': typeof RevisionRoute
   '/semester-questions': typeof SemesterQuestionsRoute
   '/student': typeof StudentRoute
   '/tutor': typeof TutorRoute
@@ -310,7 +302,6 @@ export interface FileRoutesById {
   '/quiz': typeof QuizRoute
   '/register': typeof RegisterRoute
   '/results': typeof ResultsRoute
-  '/revision': typeof RevisionRoute
   '/semester-questions': typeof SemesterQuestionsRoute
   '/student': typeof StudentRoute
   '/tutor': typeof TutorRoute
@@ -349,7 +340,6 @@ export interface FileRouteTypes {
     | '/quiz'
     | '/register'
     | '/results'
-    | '/revision'
     | '/semester-questions'
     | '/student'
     | '/tutor'
@@ -385,7 +375,6 @@ export interface FileRouteTypes {
     | '/quiz'
     | '/register'
     | '/results'
-    | '/revision'
     | '/semester-questions'
     | '/student'
     | '/tutor'
@@ -422,7 +411,6 @@ export interface FileRouteTypes {
     | '/quiz'
     | '/register'
     | '/results'
-    | '/revision'
     | '/semester-questions'
     | '/student'
     | '/tutor'
@@ -460,7 +448,6 @@ export interface RootRouteChildren {
   QuizRoute: typeof QuizRoute
   RegisterRoute: typeof RegisterRoute
   ResultsRoute: typeof ResultsRoute
-  RevisionRoute: typeof RevisionRoute
   SemesterQuestionsRoute: typeof SemesterQuestionsRoute
   StudentRoute: typeof StudentRoute
   TutorRoute: typeof TutorRoute
@@ -566,13 +553,6 @@ declare module '@tanstack/react-router' {
       path: '/results'
       fullPath: '/results'
       preLoaderRoute: typeof ResultsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/revision': {
-      id: '/revision'
-      path: '/revision'
-      fullPath: '/revision'
-      preLoaderRoute: typeof RevisionRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/semester-questions': {
@@ -771,7 +751,6 @@ const rootRouteChildren: RootRouteChildren = {
   QuizRoute: QuizRoute,
   RegisterRoute: RegisterRoute,
   ResultsRoute: ResultsRoute,
-  RevisionRoute: RevisionRoute,
   SemesterQuestionsRoute: SemesterQuestionsRoute,
   StudentRoute: StudentRoute,
   TutorRoute: TutorRoute,

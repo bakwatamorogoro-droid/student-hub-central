@@ -1,14 +1,14 @@
 /**
- * Marudio — the page where a student compares their answers with the right ones.
+ * Marudio — reviewing a paper after the exam.
  *
  * Two flags, deliberately separate:
  *   `results_published` — the mark may be seen;
  *   `revision_open`     — the paper, the answers and the corrections may be seen.
  *
- * A teacher can publish a mark while holding the paper back for a class that has
- * not sat it yet, and can open revision on a paper whose marks are still hidden
- * (a practice paper, for instance). The page therefore reports three states per
- * exam, and `partitionRevision` is the only place that decides which is which.
+ * Most of the time both are on and the review opens inside the mark itself, on
+ * `/results`. This module covers the remaining case: a teacher who opened a paper
+ * whose marks are still hidden — a practice run, or a class not graded yet. Those
+ * papers have no row on `/results`, so they are listed underneath it, without a mark.
  */
 
 import type { ReviewSubmission } from "./examReview.ts";
@@ -32,45 +32,32 @@ export type RevisionSubmission = ReviewSubmission & {
 
 export type RevisionCard = { exam: RevisionExam; submission: RevisionSubmission };
 
-export type RevisionView = {
-  /** Revision is open: the student can read the paper. */
-  open: RevisionCard[];
-  /** The student sat it, but the teacher has not opened revision yet. */
-  locked: RevisionCard[];
-};
-
 const time = (iso: string | null | undefined) => {
   const t = iso ? new Date(iso).getTime() : 0;
   return Number.isNaN(t) ? 0 : t;
 };
 
-/** Newest first, and only exams the student actually sat. */
-export function partitionRevision(
+/**
+ * Papers a student may read before the mark is out: revision open, marks still
+ * hidden, and they actually sat it. Newest first, one card per exam.
+ */
+export function practicePapers(
   exams: RevisionExam[],
   submissions: RevisionSubmission[],
-): RevisionView {
+): RevisionCard[] {
   const byExam: Record<string, RevisionSubmission> = {};
   for (const sub of submissions ?? []) {
     const seen = byExam[sub.exam_id];
     if (!seen || time(sub.submitted_at) > time(seen.submitted_at)) byExam[sub.exam_id] = sub;
   }
 
-  const view: RevisionView = { open: [], locked: [] };
+  const cards: RevisionCard[] = [];
   for (const exam of exams ?? []) {
     const submission = byExam[exam.id];
-    if (!submission) continue;
-    if (exam.revision_open) {
-      view.open.push({ exam, submission });
-    } else if (exam.results_published) {
-      // A paper whose marks are still hidden is not announced at all: this page
-      // must not become the side door that `/appeal` refuses to be.
-      view.locked.push({ exam, submission });
-    }
+    // A closed paper, or one whose marks are already out, is not repeated here:
+    // the mark row on `/results` carries its own review.
+    if (!submission || !exam.revision_open || exam.results_published) continue;
+    cards.push({ exam, submission });
   }
-
-  const newest = (a: RevisionCard, b: RevisionCard) =>
-    time(b.exam.created_at) - time(a.exam.created_at);
-  view.open.sort(newest);
-  view.locked.sort(newest);
-  return view;
+  return cards.sort((a, b) => time(b.exam.created_at) - time(a.exam.created_at));
 }
