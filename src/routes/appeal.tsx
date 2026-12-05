@@ -22,6 +22,7 @@ import {
   postAppealMessage,
   reasonLabel,
   submitAppeal,
+  unseenCount,
   type AppealMessage,
   type AppealRow,
   type AppealStatus,
@@ -29,10 +30,22 @@ import {
 import { formatAcademicSummary } from "@/lib/academicTargeting";
 import { announceAppealsSeen } from "@/lib/appealNotifications";
 import {
+  appealCounts,
+  initials,
+  latestAdminReply,
+  latestThreadMessage,
+  timeAgo,
+} from "@/lib/appealView";
+import {
   AlertCircle,
+  ArrowRight,
   BadgeCheck,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
+  FilePlus2,
+  Inbox,
   Loader2,
   Lock,
   MessageSquare,
@@ -82,6 +95,14 @@ const STATUS_STYLE: Record<AppealStatus, string> = {
   in_review: "border-sky-300/60 bg-sky-50 text-sky-900",
   resolved: "border-emerald-300/60 bg-emerald-50 text-emerald-900",
   rejected: "border-rose-300/60 bg-rose-50 text-rose-900",
+};
+
+/** The colour rail down the left edge of a card, matching the status pill. */
+const RAIL: Record<AppealStatus, string> = {
+  open: "bg-amber-400",
+  in_review: "bg-sky-400",
+  resolved: "bg-emerald-500",
+  rejected: "bg-rose-400",
 };
 
 const STATUS_ICON: Record<AppealStatus, typeof Clock> = {
@@ -297,113 +318,207 @@ function AppealPage() {
     return () => window.clearInterval(timer);
   }, [student, refreshAppeals]);
 
+  const counts = appealCounts(appeals);
+  const myAppealIds = appeals.map((a) => a.id);
+  const reply = latestAdminReply(messages, myAppealIds);
+  const replyAppeal = reply ? appeals.find((a) => a.id === reply.appeal_id) : null;
+
   return (
     <div className="min-h-screen bg-background">
       <SiteHeader />
-      <main className="container mx-auto max-w-3xl px-4 py-8">
-        <section className="mb-6 overflow-hidden rounded-3xl border border-primary/20 bg-gradient-to-br from-primary/10 via-background to-emerald-50/60 p-6 shadow-sm">
-          <div className="flex items-start gap-3">
-            <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow">
-              <ShieldQuestion className="h-5 w-5" />
+      <main className="mx-auto w-full max-w-4xl space-y-5 px-4 py-8">
+        <section className="relative overflow-hidden rounded-3xl border-2 border-primary/20 bg-gradient-to-br from-primary/12 via-card to-secondary/15 p-6 shadow-lg">
+          <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-primary/15 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 -left-16 h-56 w-56 rounded-full bg-emerald-400/10 blur-3xl" />
+          <div className="relative">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-primary">
+              <ShieldQuestion className="h-3 w-3" /> Malalamiko · Mtihani
             </span>
-            <div>
-              <h1 className="text-2xl font-extrabold tracking-tight">Malalamiko ya Mtihani</h1>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Ulifanya mtihani lakini alama hazionekani, au zinaonekana si sahihi? Wasilisha
-                malalamiko hapa. Mfumo unalinganisha na rekodi yako ya mtihani, na mwalimu anakujibu
-                hapa hapa.
-              </p>
-            </div>
+            <h1 className="mt-3 text-2xl font-black tracking-tight md:text-3xl">
+              Malalamiko ya Mtihani
+            </h1>
+            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
+              Ulifanya mtihani lakini alama hazionekani, au zinaonekana si sahihi? Mfumo
+              unalinganisha na rekodi yako ya mtihani, na mwalimu anakujibu hapa hapa.
+            </p>
+            {student && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                <StatChip label="Zinaendelea" value={counts.open + counts.in_review} tone="amber" />
+                <StatChip label="Zimetatuliwa" value={counts.resolved} tone="emerald" />
+                <StatChip label="Jumla" value={counts.total} tone="slate" />
+              </div>
+            )}
           </div>
         </section>
 
         {!student && (
-          <Card className="border-2 border-primary/25">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <Lock className="h-5 w-5" /> Thibitisha ni wewe
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <Label htmlFor="reg">Reg Namba</Label>
-                  <Input
-                    id="reg"
-                    value={regInput}
-                    onChange={(e) => setRegInput(e.target.value.toUpperCase())}
-                    placeholder="MUM2025-04-14106"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") void verify(regInput, phoneInput);
-                    }}
-                  />
+          <div className="grid gap-4 md:grid-cols-[1.15fr_0.85fr]">
+            <Card className="border-2 border-primary/25 shadow-sm">
+              <CardHeader className="pb-3">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10">
+                    <Lock className="h-4 w-4 text-primary" />
+                  </span>
+                  Thibitisha ni wewe
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label htmlFor="reg" className="text-xs font-semibold uppercase tracking-wide">
+                      Reg Namba
+                    </Label>
+                    <Input
+                      id="reg"
+                      value={regInput}
+                      onChange={(e) => setRegInput(e.target.value.toUpperCase())}
+                      placeholder="MUM2025-04-14106"
+                      className="mt-1 h-11"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void verify(regInput, phoneInput);
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <Label
+                      htmlFor="phone"
+                      className="text-xs font-semibold uppercase tracking-wide"
+                    >
+                      Namba ya simu
+                    </Label>
+                    <Input
+                      id="phone"
+                      value={phoneInput}
+                      onChange={(e) => setPhoneInput(e.target.value)}
+                      placeholder="0781 535 530"
+                      inputMode="tel"
+                      className="mt-1 h-11"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") void verify(regInput, phoneInput);
+                      }}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <Label htmlFor="phone">Namba ya simu</Label>
-                  <Input
-                    id="phone"
-                    value={phoneInput}
-                    onChange={(e) => setPhoneInput(e.target.value)}
-                    placeholder="0781 535 530"
-                    inputMode="tel"
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") void verify(regInput, phoneInput);
-                    }}
-                  />
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Namba ya simu ni ile uliyosajiliwa nayo. Ni ulinzi wa mazungumzo yako — mtu
-                asiyekujua hawezi kufungua malalamiko yako.
-              </p>
-              <Button onClick={() => void verify(regInput, phoneInput)} disabled={busy}>
-                {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                Thibitisha
-              </Button>
-              {error && (
-                <p className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+                <Button
+                  className="w-full"
+                  size="lg"
+                  onClick={() => void verify(regInput, phoneInput)}
+                  disabled={busy}
+                >
+                  {busy ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <BadgeCheck className="mr-2 h-4 w-4" />
+                  )}
+                  Thibitisha
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  Namba ya simu ni ile uliyosajiliwa nayo. Ni ulinzi wa mazungumzo yako — mtu
+                  asiyekujua hawezi kufungua malalamiko yako.
                 </p>
-              )}
-            </CardContent>
-          </Card>
-        )}
+                {error && (
+                  <p className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
+                  </p>
+                )}
+              </CardContent>
+            </Card>
 
-        {matches.length > 0 && !student && (
-          <div className="mt-4">
-            <StudentMatchesPicker
-              matches={matches}
-              onConfirm={(s) => {
-                setMatches([]);
-                setRegInput(s.reg_no);
-                void verify(s.reg_no, phoneInput);
-              }}
-              onCancel={() => setMatches([])}
-            />
+            <Card className="border-border/60 bg-muted/25">
+              <CardContent className="space-y-4 p-5">
+                <p className="text-sm font-bold">Jinsi inavyofanya kazi</p>
+                {[
+                  { n: 1, t: "Thibitisha", d: "Reg Namba na simu yako." },
+                  { n: 2, t: "Chagua mtihani", d: "Chagua mtihani na sababu moja." },
+                  { n: 3, t: "Mwalimu anajibu", d: "Uamuzi unaonekana hapa na kwenye Matokeo." },
+                ].map((step) => (
+                  <div key={step.n} className="flex gap-3">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-black text-primary">
+                      {step.n}
+                    </span>
+                    <div>
+                      <p className="text-sm font-semibold leading-tight">{step.t}</p>
+                      <p className="text-xs text-muted-foreground">{step.d}</p>
+                    </div>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
           </div>
         )}
 
+        {matches.length > 0 && !student && (
+          <StudentMatchesPicker
+            matches={matches}
+            onConfirm={(s) => {
+              setMatches([]);
+              setRegInput(s.reg_no);
+              void verify(s.reg_no, phoneInput);
+            }}
+            onCancel={() => setMatches([])}
+          />
+        )}
+
         {student && (
-          <div className="space-y-6">
-            <Card className="border-primary/20">
-              <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
-                <div className="flex items-center gap-3">
-                  <BadgeCheck className="h-9 w-9 text-primary" />
-                  <div>
-                    <p className="font-bold leading-tight">{student.full_name}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {student.reg_no.replace(/\s+$/, "")}
-                      {formatAcademicSummary(student as never)
-                        ? ` · ${formatAcademicSummary(student as never)}`
-                        : ""}
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-card p-4 shadow-sm">
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary to-emerald-600 text-sm font-black text-white shadow">
+                  {initials(student.full_name)}
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate font-bold leading-tight">{student.full_name}</p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {student.reg_no.replace(/\s+$/, "")}
+                    {formatAcademicSummary(student as never)
+                      ? ` · ${formatAcademicSummary(student as never)}`
+                      : ""}
+                  </p>
+                </div>
+              </div>
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/results">Matokeo yangu</Link>
+              </Button>
+            </div>
+
+            {reply && (
+              <section className="relative overflow-hidden rounded-2xl border-2 border-emerald-400/40 bg-gradient-to-r from-emerald-50 via-card to-emerald-50/40 p-4 shadow-sm">
+                <div className="flex gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow">
+                    <MessageSquare className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                        Jibu la mwalimu
+                      </p>
+                      <span className="text-[11px] text-muted-foreground">
+                        {timeAgo(reply.created_at)}
+                      </span>
+                      {replyAppeal && (
+                        <Badge
+                          variant="outline"
+                          className="gap-1 border-emerald-500/40 bg-white/70 text-[10px] text-emerald-800"
+                        >
+                          {STATUS_LABELS[replyAppeal.status]}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className="mt-1 whitespace-pre-wrap text-sm text-emerald-950">
+                      {reply.body}
                     </p>
+                    <button
+                      type="button"
+                      onClick={() => setOpenId(reply.appeal_id)}
+                      className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 underline decoration-emerald-600/40 underline-offset-2"
+                    >
+                      Fungua mazungumzo
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
                   </div>
                 </div>
-                <Button variant="outline" size="sm" asChild>
-                  <Link to="/results">Matokeo yangu</Link>
-                </Button>
-              </CardContent>
-            </Card>
+              </section>
+            )}
 
             {loading && (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -411,205 +526,304 @@ function AppealPage() {
               </p>
             )}
 
-            {appeals.length > 0 && (
-              <section className="space-y-3">
-                <h2 className="flex items-center gap-2 text-lg font-bold">
-                  <MessageSquare className="h-5 w-5 text-primary" /> Malalamiko yako
+            <section className="space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-base font-bold">
+                  <MessageSquare className="h-4 w-4 text-primary" /> Malalamiko yako
                 </h2>
-                {appeals.map((a) => {
-                  const StatusIcon = STATUS_ICON[a.status];
-                  const thread = messages.filter((m) => m.appeal_id === a.id);
-                  const isOpenCard = openId === a.id;
-                  return (
-                    <Card key={a.id} className={`border ${STATUS_STYLE[a.status]}`}>
-                      <CardHeader className="pb-3">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <CardTitle className="text-base">
-                              {examById[a.exam_id]?.title || "Mtihani"}
-                            </CardTitle>
-                            <p className="mt-1 text-xs opacity-80">{reasonLabel(a.reason)}</p>
-                          </div>
-                          <Badge variant="outline" className="gap-1 border-current/30 bg-white/60">
-                            <StatusIcon className="h-3.5 w-3.5" /> {STATUS_LABELS[a.status]}
-                          </Badge>
-                        </div>
-                      </CardHeader>
-                      <CardContent className="space-y-3">
-                        <p className="text-xs opacity-70">Imeanzishwa {stamp(a.created_at)}</p>
+                <span className="text-xs text-muted-foreground">
+                  {counts.total === 0 ? "Hakuna bado" : `${counts.total} jumla`}
+                </span>
+              </div>
 
-                        {a.admin_note && (
-                          <p className="rounded-xl bg-white/70 p-3 text-sm">
-                            <span className="font-semibold">Uamuzi wa mwalimu: </span>
-                            {a.admin_note}
+              {appeals.length === 0 && (
+                <div className="rounded-2xl border border-dashed border-border/70 bg-muted/20 p-8 text-center">
+                  <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10">
+                    <Inbox className="h-5 w-5 text-primary" />
+                  </span>
+                  <p className="mt-3 text-sm font-semibold">Hujawahi kuwasilisha malalamiko.</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Chagua mtihani hapa chini kuanza.
+                  </p>
+                </div>
+              )}
+
+              {appeals.map((a) => {
+                const StatusIcon = STATUS_ICON[a.status];
+                const thread = messages.filter((m) => m.appeal_id === a.id);
+                const isOpenCard = openId === a.id;
+                const last = latestThreadMessage(messages, a.id);
+                const unseen = unseenCount(a, messages, "student");
+                const exam = examById[a.exam_id];
+                return (
+                  <article
+                    key={a.id}
+                    className="relative overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm"
+                  >
+                    <span className={`absolute inset-y-0 left-0 w-1.5 ${RAIL[a.status]}`} />
+                    <div className="p-4 pl-5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold">
+                            {exam ? examName(exam) : "Mtihani"}
                           </p>
-                        )}
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {reasonLabel(a.reason)} · {timeAgo(a.created_at)}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {unseen > 0 && (
+                            <span className="rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                              {unseen} mpya
+                            </span>
+                          )}
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-bold ${STATUS_STYLE[a.status]}`}
+                          >
+                            <StatusIcon className="h-3 w-3" /> {STATUS_LABELS[a.status]}
+                          </span>
+                        </div>
+                      </div>
 
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="px-0 text-xs underline"
-                          onClick={() => setOpenId(isOpenCard ? null : a.id)}
-                        >
-                          {isOpenCard ? "Ficha mazungumzo" : `Mazungumzo (${thread.length})`}
-                        </Button>
-
-                        {isOpenCard && (
-                          <div className="space-y-3">
-                            <div className="max-h-80 space-y-2 overflow-y-auto rounded-xl bg-white/60 p-3">
-                              <div className="rounded-xl bg-white p-3 text-sm shadow-sm">
-                                <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                                  Sababu uliyoweka
-                                </p>
-                                <p>{reasonLabel(a.reason)}</p>
-                              </div>
-                              {thread.length === 0 && (
-                                <p className="py-2 text-center text-xs text-muted-foreground">
-                                  Bado hakuna majibu. Mwalimu ataona malalamiko yako.
-                                </p>
-                              )}
-                              {thread.map((m) => (
-                                <div
-                                  key={m.id}
-                                  className={`max-w-[85%] rounded-2xl p-3 text-sm shadow-sm ${
-                                    m.author === "student"
-                                      ? "ml-auto bg-primary text-primary-foreground"
-                                      : "bg-white"
-                                  }`}
-                                >
-                                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-wide opacity-70">
-                                    {m.author === "student" ? "Wewe" : "Mwalimu"}
-                                  </p>
-                                  <p className="whitespace-pre-wrap">{m.body}</p>
-                                  <p className="mt-1 text-[10px] opacity-60">
-                                    {stamp(m.created_at)}
-                                  </p>
-                                </div>
-                              ))}
-                            </div>
-                            <div className="flex items-end gap-2">
-                              <Textarea
-                                value={draft[a.id] || ""}
-                                onChange={(e) =>
-                                  setDraft((d) => ({ ...d, [a.id]: e.target.value }))
-                                }
-                                placeholder="Andika ujumbe kwa mwalimu…"
-                                rows={2}
-                              />
-                              <Button
-                                onClick={() => void send(a.id)}
-                                disabled={sending || !(draft[a.id] || "").trim()}
-                              >
-                                <Send className="h-4 w-4" />
-                              </Button>
-                            </div>
-                          </div>
-                        )}
-                      </CardContent>
-                    </Card>
-                  );
-                })}
-              </section>
-            )}
-
-            <section>
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Wasilisha malalamiko mapya</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-5">
-                  <div>
-                    <Label className="mb-2 block">1. Chagua mtihani</Label>
-                    <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-border/60 p-2">
-                      {exams.length === 0 && (
-                        <p className="p-3 text-sm text-muted-foreground">
-                          Hakuna mitihani iliyotangazwa bado.
+                      {a.admin_note && (
+                        <p className="mt-3 rounded-xl border border-emerald-300/50 bg-emerald-50/70 p-3 text-sm text-emerald-950">
+                          <span className="font-semibold">Uamuzi wa mwalimu: </span>
+                          {a.admin_note}
                         </p>
                       )}
-                      {exams.map((e) => {
-                        const sub = subs[e.id];
-                        const hasLive = openAppealExamIds.has(e.id);
-                        return (
-                          <button
-                            key={e.id}
-                            type="button"
-                            disabled={hasLive}
-                            onClick={() => setPickedExam(e.id)}
-                            className={`w-full rounded-xl border p-3 text-left transition ${
-                              pickedExam === e.id
-                                ? "border-primary bg-primary/5"
-                                : "border-border/60 hover:bg-muted/40"
-                            } ${hasLive ? "opacity-50" : ""}`}
-                          >
-                            <p className="text-sm font-semibold">{examName(e)}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {sub
-                                ? sub.score === null
-                                  ? "Uliweka jibu · halijahakikiwa"
-                                  : e.results_published
-                                    ? `Alama zako: ${sub.score}/${sub.max_score ?? "?"}`
-                                    : "Matokeo bado hayajatangazwa"
-                                : "Hakuna rekodi yako ya mtihani huu"}
-                              {hasLive ? " · Una malalamiko yanayoendelea" : ""}
-                            </p>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
 
-                  <div>
-                    <Label className="mb-2 block">2. Chagua sababu moja</Label>
-                    <div className="space-y-2">
-                      {APPEAL_REASONS.map((r) => (
-                        <label
-                          key={r.code}
-                          className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
-                            reason === r.code
-                              ? "border-primary bg-primary/5"
-                              : "border-border/60 hover:bg-muted/40"
-                          }`}
-                        >
-                          <input
-                            type="radio"
-                            name="appeal-reason"
-                            className="mt-1 accent-[var(--primary)]"
-                            checked={reason === r.code}
-                            onChange={() => setReason(r.code)}
-                          />
-                          <span>
-                            <span className="block text-sm font-semibold">{r.label}</span>
-                            <span className="block text-xs text-muted-foreground">{r.hint}</span>
+                      {!isOpenCard && last && (
+                        <p className="mt-3 line-clamp-2 rounded-xl bg-muted/40 p-2.5 text-xs text-muted-foreground">
+                          <span className="font-semibold text-foreground">
+                            {last.author === "admin" ? "Mwalimu: " : "Wewe: "}
                           </span>
-                        </label>
-                      ))}
-                    </div>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      Sababu moja tu inaruhusiwa kwa kila malalamiko.
-                    </p>
-                  </div>
+                          {last.body}
+                        </p>
+                      )}
 
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(isOpenCard ? null : a.id)}
+                        className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary"
+                      >
+                        {isOpenCard ? "Ficha mazungumzo" : "Fungua mazungumzo"}
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 transition-transform ${isOpenCard ? "rotate-180" : ""}`}
+                        />
+                        <span className="text-muted-foreground">({thread.length})</span>
+                      </button>
+
+                      {isOpenCard && (
+                        <div className="mt-3 space-y-3">
+                          <div className="max-h-80 space-y-2 overflow-y-auto rounded-2xl bg-muted/40 p-3">
+                            <div className="rounded-2xl rounded-tl-sm bg-card p-3 text-sm shadow-sm">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                                Sababu uliyoweka
+                              </p>
+                              <p className="mt-0.5">{reasonLabel(a.reason)}</p>
+                            </div>
+                            {thread.length === 0 && (
+                              <p className="py-2 text-center text-xs text-muted-foreground">
+                                Bado hakuna majibu. Mwalimu ataona malalamiko yako.
+                              </p>
+                            )}
+                            {thread.map((m) => (
+                              <div
+                                key={m.id}
+                                className={`max-w-[85%] rounded-2xl p-3 text-sm shadow-sm ${
+                                  m.author === "student"
+                                    ? "ml-auto rounded-br-sm bg-primary text-primary-foreground"
+                                    : "rounded-bl-sm bg-card"
+                                }`}
+                              >
+                                <p className="mb-1 text-[10px] font-bold uppercase tracking-wider opacity-70">
+                                  {m.author === "student" ? "Wewe" : "Mwalimu"}
+                                </p>
+                                <p className="whitespace-pre-wrap">{m.body}</p>
+                                <p className="mt-1 text-[10px] opacity-60">{stamp(m.created_at)}</p>
+                              </div>
+                            ))}
+                          </div>
+                          <div className="flex items-end gap-2">
+                            <Textarea
+                              value={draft[a.id] || ""}
+                              onChange={(e) => setDraft((d) => ({ ...d, [a.id]: e.target.value }))}
+                              placeholder="Andika ujumbe kwa mwalimu…"
+                              rows={2}
+                              className="rounded-2xl"
+                            />
+                            <Button
+                              className="h-11 w-11 shrink-0 rounded-2xl p-0"
+                              onClick={() => void send(a.id)}
+                              disabled={sending || !(draft[a.id] || "").trim()}
+                              aria-label="Tuma"
+                            >
+                              <Send className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </section>
+
+            <Card className="border-2 border-primary/20 shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10">
+                    <FilePlus2 className="h-4 w-4 text-primary" />
+                  </span>
+                  Malalamiko mapya
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <div>
+                  <StepTitle n={1} text="Chagua mtihani" />
+                  <div className="mt-2 max-h-72 space-y-2 overflow-y-auto rounded-2xl border border-border/60 bg-muted/20 p-2">
+                    {exams.length === 0 && (
+                      <p className="p-3 text-sm text-muted-foreground">
+                        Hakuna mitihani iliyotangazwa bado.
+                      </p>
+                    )}
+                    {exams.map((e) => {
+                      const sub = subs[e.id];
+                      const hasLive = openAppealExamIds.has(e.id);
+                      const picked = pickedExam === e.id;
+                      const scoreText = sub
+                        ? sub.score === null
+                          ? "Uliweka jibu · halijahakikiwa"
+                          : e.results_published
+                            ? `Alama zako: ${sub.score}/${sub.max_score ?? "?"}`
+                            : "Matokeo bado hayajatangazwa"
+                        : "Hakuna rekodi yako ya mtihani huu";
+                      return (
+                        <button
+                          key={e.id}
+                          type="button"
+                          disabled={hasLive}
+                          onClick={() => setPickedExam(e.id)}
+                          className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
+                            picked
+                              ? "border-primary bg-primary/5 shadow-sm"
+                              : "border-border/60 bg-card hover:bg-muted/40"
+                          } ${hasLive ? "cursor-not-allowed opacity-55" : ""}`}
+                        >
+                          <span
+                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${
+                              picked
+                                ? "border-primary bg-primary text-primary-foreground"
+                                : "border-border"
+                            }`}
+                          >
+                            {picked ? <Check className="h-4 w-4" /> : null}
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-semibold">
+                              {examName(e)}
+                            </span>
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {scoreText}
+                              {hasLive ? " · Una malalamiko yanayoendelea" : ""}
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div>
+                  <StepTitle n={2} text="Chagua sababu moja" />
+                  <div className="mt-2 space-y-2">
+                    {APPEAL_REASONS.map((r) => (
+                      <label
+                        key={r.code}
+                        className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                          reason === r.code
+                            ? "border-primary bg-primary/5 shadow-sm"
+                            : "border-border/60 hover:bg-muted/40"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="appeal-reason"
+                          className="mt-1 accent-[var(--primary)]"
+                          checked={reason === r.code}
+                          onChange={() => setReason(r.code)}
+                        />
+                        <span>
+                          <span className="block text-sm font-semibold">{r.label}</span>
+                          <span className="block text-xs text-muted-foreground">{r.hint}</span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <StepTitle n={3} text="Wasilisha" />
                   <Button
-                    className="w-full"
+                    className="mt-2 w-full"
+                    size="lg"
                     onClick={() => void file()}
                     disabled={busy || !pickedExam || !reason}
                   >
-                    {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    {busy ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <Send className="mr-2 h-4 w-4" />
+                    )}
                     Wasilisha malalamiko
                   </Button>
-
                   {liveAppeal && (
-                    <p className="rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+                    <p className="mt-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
                       Una malalamiko yanayoendelea. Subiri jibu la mwalimu kabla ya kuwasilisha
                       jingine kwa mtihani huo.
                     </p>
                   )}
-                </CardContent>
-              </Card>
-            </section>
+                </div>
+              </CardContent>
+            </Card>
           </div>
         )}
       </main>
     </div>
+  );
+}
+
+function StatChip({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: number;
+  tone: "amber" | "emerald" | "slate";
+}) {
+  const tones = {
+    amber: "border-amber-400/40 bg-amber-50 text-amber-900",
+    emerald: "border-emerald-400/40 bg-emerald-50 text-emerald-900",
+    slate: "border-border bg-card text-foreground",
+  } as const;
+  return (
+    <span
+      className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-sm ${tones[tone]}`}
+    >
+      <span className="text-base font-black leading-none tabular-nums">{value}</span>
+      {label}
+    </span>
+  );
+}
+
+function StepTitle({ n, text }: { n: number; text: string }) {
+  return (
+    <p className="flex items-center gap-2 text-sm font-bold">
+      <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-[11px] font-black text-primary">
+        {n}
+      </span>
+      {text}
+    </p>
   );
 }

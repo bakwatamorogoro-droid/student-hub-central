@@ -47,6 +47,60 @@ export async function adminPendingAppeals(): Promise<number> {
   return count ?? 0;
 }
 
+export type StudentAppealNote = {
+  appealId: string;
+  examId: string;
+  status: string;
+  body: string;
+  createdAt: string;
+};
+
+/**
+ * The teacher's newest word to this student, for pages that are not /appeal.
+ *
+ * A reply lives in the appeal thread, and the thread is only one of the pages a
+ * student opens. The results page is the one they visit to check a mark, so it
+ * carries the same answer — the appeal page is not the only door.
+ */
+export async function latestStudentAppealNote(regNo: string): Promise<StudentAppealNote | null> {
+  const reg = regNo.trim();
+  if (!reg) return null;
+
+  const { data, error } = await (supabase as any)
+    .from("appeals")
+    .select("id, exam_id, status, updated_at")
+    .eq("reg_no", reg)
+    .order("updated_at", { ascending: false })
+    .limit(20);
+  if (error || !data || data.length === 0) return null;
+
+  const rows = data as Array<{ id: string; exam_id: string; status: string }>;
+  const { data: msgs } = await (supabase as any)
+    .from("appeal_messages")
+    .select("appeal_id, body, created_at")
+    .in(
+      "appeal_id",
+      rows.map((r) => r.id),
+    )
+    .eq("author", "admin")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  const msg = (msgs || [])[0] as
+    | { appeal_id: string; body: string; created_at: string }
+    | undefined;
+  if (!msg) return null;
+
+  const appeal = rows.find((r) => r.id === msg.appeal_id);
+  if (!appeal) return null;
+  return {
+    appealId: appeal.id,
+    examId: appeal.exam_id,
+    status: appeal.status,
+    body: msg.body,
+    createdAt: msg.created_at,
+  };
+}
+
 /** Broadcast so the menu badge clears as soon as the reader opens the thread. */
 export const APPEALS_SEEN_EVENT = "appeals:seen";
 

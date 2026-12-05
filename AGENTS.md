@@ -2806,6 +2806,22 @@ whole notification layer.
 - The student's open thread re-reads every 30 s (skipped while the tab is
   hidden), because the teacher's answer must appear without a reload.
 
+### The same answer is printed wherever the student is looking
+
+A reply is written once, in `appeal_messages`, and three surfaces read it:
+
+- `/appeal` — the thread, plus the newest teacher message lifted to the top of
+  the page so it is not hidden inside a collapsed card;
+- `/results` — the page a student opens to check a mark carries the same answer
+  (`latestStudentAppealNote`), behind the same phone gate as the marks, because
+  a reply usually quotes the score;
+- `SiteHeader` — the unseen count on "Malalamiko".
+
+`src/lib/appealView.ts` holds the wording they share (`timeAgo`, `initials`,
+`latestAdminReply`, `appealCounts`). If the two pages computed "3 dakika
+zilizopita" or the per-status totals separately, the same thread would read
+differently on each screen.
+
 ### Marks are private until the teacher publishes them
 
 `exams.results_published` is the only switch that lets a student read a score.

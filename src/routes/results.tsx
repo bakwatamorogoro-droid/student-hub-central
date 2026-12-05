@@ -1,6 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
+import { latestStudentAppealNote, type StudentAppealNote } from "@/lib/appealNotifications";
+import { timeAgo } from "@/lib/appealView";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -21,6 +23,8 @@ import {
   MapPin,
   FileX2,
   CalendarClock,
+  ArrowRight,
+  MessageSquare,
 } from "lucide-react";
 import { gradeShortAnswer } from "@/lib/grading.functions";
 import { buildReferenceAnswer } from "@/lib/referenceAnswer";
@@ -85,6 +89,7 @@ function ResultsPage() {
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState("");
   const [verified, setVerified] = useState(false);
+  const [appealNote, setAppealNote] = useState<StudentAppealNote | null>(null);
   const [needsPin, setNeedsPin] = useState(false);
   // The code shown back once the Reg Namba and the phone on file agree. It is
   // the receipt the student reads to the office; the results load right under it.
@@ -186,6 +191,11 @@ function ResultsPage() {
   const loadResults = async (s: any) => {
     setMatches([]);
     setStudent(s);
+    // The teacher answers in the appeal thread; this page is where the student
+    // goes to check the mark, so the answer is repeated here too.
+    void latestStudentAppealNote(s.reg_no)
+      .then(setAppealNote)
+      .catch(() => setAppealNote(null));
     setRegNo(s.reg_no);
     storageSet("student_reg", s.reg_no);
     const r = s.reg_no.toUpperCase();
@@ -470,6 +480,37 @@ function ResultsPage() {
             )}
           </CardContent>
         </Card>
+
+        {appealNote && !needsPin && (
+          <div className="mb-6 overflow-hidden rounded-2xl border-2 border-emerald-400/40 bg-gradient-to-r from-emerald-50 via-card to-emerald-50/40 p-4 shadow-sm">
+            <div className="flex gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow">
+                <MessageSquare className="h-4 w-4" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                    Jibu la mwalimu kwenye malalamiko yako
+                  </p>
+                  <span className="text-[11px] text-muted-foreground">
+                    {timeAgo(appealNote.createdAt)}
+                  </span>
+                </div>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-emerald-950">
+                  {appealNote.body}
+                </p>
+                <Link
+                  to="/appeal"
+                  search={{ exam: appealNote.examId }}
+                  className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-emerald-800 underline decoration-emerald-600/40 underline-offset-2"
+                >
+                  Fungua mazungumzo
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
 
         {needsPin && !verified && (
           <Card className="mb-6 border-2 border-primary/40 bg-gradient-to-br from-primary/10 to-transparent">
