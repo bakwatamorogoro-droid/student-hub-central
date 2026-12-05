@@ -1,10 +1,11 @@
 /**
  * The numbers on the marks dashboard: how many sat a paper, how many are on the
- * register but never submitted, and how the marks are spread.
+ * register but never submitted, and how the marks are spread — overall and per
+ * student group.
  *
- * A paper is split in two at two thirds of the total — the same line `/results`
- * calls a pass. On a 15-mark paper that is "10 – 15" and "0 – 9", which is the
- * shape a teacher reads at a glance.
+ * Marks are cut into three bands at two thirds and one third of the total, the
+ * same line `/results` calls a pass. On a 15-mark paper that reads "10 – 15",
+ * "5 – 9" and "0 – 4".
  */
 
 export type ScoreBand = {
@@ -13,6 +14,14 @@ export type ScoreBand = {
   count: number;
   /** Share of the students who sat, 0–100, rounded to one decimal. */
   pct: number;
+};
+
+export type GroupRow = {
+  group: string;
+  /** Students in this group with a submission. */
+  takers: number;
+  /** Counts for the three bands, high to low; empty when the total is unknown. */
+  bands: number[];
 };
 
 export type MarksOverview = {
@@ -30,15 +39,22 @@ export type MarksOverview = {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+/** Where the three bands start: [two thirds, one third]. */
+export function bandCuts(max: number): [number, number] {
+  return [Math.max(1, Math.ceil((max * 2) / 3)), Math.max(1, Math.ceil(max / 3))];
+}
+
 export function splitBands(scores: number[], max: number): ScoreBand[] {
   const total = scores.length;
-  const cut = Math.max(1, Math.ceil((max * 2) / 3));
-  const high = scores.filter((s) => s >= cut).length;
-  const low = total - high;
+  const [highCut, midCut] = bandCuts(max);
+  const high = scores.filter((s) => s >= highCut).length;
+  const mid = scores.filter((s) => s >= midCut && s < highCut).length;
+  const low = total - high - mid;
   const pct = (n: number) => (total === 0 ? 0 : round1((n / total) * 100));
   return [
-    { from: cut, to: max, count: high, pct: pct(high) },
-    { from: 0, to: Math.max(0, cut - 1), count: low, pct: pct(low) },
+    { from: highCut, to: max, count: high, pct: pct(high) },
+    { from: midCut, to: Math.max(midCut, highCut - 1), count: mid, pct: pct(mid) },
+    { from: 0, to: Math.max(0, midCut - 1), count: low, pct: pct(low) },
   ];
 }
 
@@ -63,4 +79,43 @@ export function marksOverview(input: {
     max,
     bands: max ? splitBands(scores, max) : [],
   };
+}
+
+/** "GROUP 3" sorts before "GROUP 10"; an empty group is kept, not dropped. */
+const groupOrder = (a: string, b: string) => {
+  const num = (s: string) => {
+    const m = s.match(/(\d+)/);
+    return m ? Number(m[1]) : Number.MAX_SAFE_INTEGER;
+  };
+  const diff = num(a) - num(b);
+  return diff !== 0 ? diff : a.localeCompare(b);
+};
+
+/** "GROUP  7", "group 7" and "G7" are all GROUP 7; anything else is kept as typed. */
+export function normalizeGroup(raw: string | null | undefined): string {
+  const text = (raw || "").replace(/\s+/g, " ").trim().toUpperCase();
+  if (!text) return "Bila group";
+  const short = text.match(/^G\s*(\d+)$/);
+  return short ? `GROUP ${short[1]}` : text;
+}
+
+/**
+ * The same three bands, per student group. One row per group that has at least
+ * one submission; the group name comes from the student roll.
+ */
+export function byGroup(
+  entries: Array<{ group: string | null; score: number | null }>,
+  max: number | null,
+): GroupRow[] {
+  const rows: Record<string, GroupRow> = {};
+  for (const entry of entries) {
+    const group = normalizeGroup(entry.group);
+    const row = (rows[group] = rows[group] || { group, takers: 0, bands: [0, 0, 0] });
+    row.takers += 1;
+    if (max == null || entry.score == null || !Number.isFinite(entry.score)) continue;
+    const [highCut, midCut] = bandCuts(max);
+    const index = entry.score >= highCut ? 0 : entry.score >= midCut ? 1 : 2;
+    row.bands[index] += 1;
+  }
+  return Object.values(rows).sort((a, b) => groupOrder(a.group, b.group));
 }

@@ -2875,8 +2875,12 @@ with no submission is counted against the students the paper was written for
 - PostgREST returns at most 1000 rows per request; these papers carry ~1300
   submissions and the roll is ~1460, so `fetchAll` pages with `.range()`. A
   single un-paged query silently reports 1000 takers and zero absentees.
-- The split between bands is two thirds of the total (`marksOverview`), the same
-  line `/results` calls a pass: on 15 marks that is "10 – 15" and "0 – 9".
+- Marks sit in exactly three bands, cut at two thirds and one third of the total
+  (`bandCuts`), the same line `/results` calls a pass: on 15 marks that is
+  "10 – 15", "5 – 9" and "0 – 4". The same three bands are repeated per student
+  group (`byGroup`), with the group taken from the roll — `normalizeGroup` folds
+  "GROUP  7", "group 7" and "G7" into one row, because the real data has all
+  three spellings.
 - Submissions with no score yet are left out of the average and the bands, so the
   band header counts scored papers, not submissions.
 
