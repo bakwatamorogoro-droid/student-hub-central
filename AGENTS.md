@@ -2618,3 +2618,39 @@ Verified with a probe at 320x568, 360x640 and 414x896: no horizontal overflow an
 the bar's bottom edge equals the viewport height. `.screen-min` (in
 `src/styles.css`) is the `100vh` -> `100dvh` pair; the two rules must stay
 separate for the reason documented on `.dialog-fit-viewport`.
+
+## 10,000 students starting one paper at the same second
+
+Measured on 2026-12-04 against production (`/rest/v1`, publishable key, the five
+queries the exam start path issues, 1,300 requests in total):
+
+| concurrency | requests/s | p50    | p95    | errors |
+| ----------- | ---------- | ------ | ------ | ------ |
+| 10          | 46         | 140 ms | 645 ms | 0      |
+| 25          | 124        | 139 ms | 375 ms | 0      |
+| 50          | 257        | 140 ms | 332 ms | 0      |
+| 100         | 454        | 139 ms | 365 ms | 0      |
+
+Throughput scaled with concurrency and p50 stayed flat, so at that rate the
+database was never the wall. The wall is **round trips per student** (plus the
+client's own RTT, 140 ms from the probe machine).
+
+The start path used to cost ten sequential round trips: student, exam,
+app_settings, questions, two duplicate checks, one name check, the upsert and the
+location write. At 140 ms each that is 1.4 s per student and 100,000 requests for
+a full cohort. The rules that keep it down:
+
+- The four bootstrap reads in `loadPaper` are fired together (`studentReq`,
+  `examReq`, `areaReq`, `questionsReq`). `loadArea` is a hoisted `function`
+  declaration so it can be started above its textual position.
+- The two `beginExam` duplicate checks go out in one `Promise.all`.
+- The heartbeat is jittered ±20% around `HEARTBEAT_MS`, so ten thousand papers
+  opened in the same minute do not send ten thousand updates in the same second.
+
+The indexes for this path already exist: `submissions_exam_student_unique
+(exam_id, student_id)`, `submissions_reg_no_idx`, `submissions_submitted_idx
+(exam_id, submitted_at) WHERE submitted_at IS NOT NULL`, and `submissions_live_idx`.
+
+What stays outside this repo: the Supabase plan's connection limit and pooler
+mode. PostgREST latency is constant per request; how many requests may run at once
+is what decides whether 10,000 arrivals queue.
