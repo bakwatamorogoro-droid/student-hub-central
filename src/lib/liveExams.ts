@@ -10,6 +10,8 @@
  * degrade to the plain start/submit pair when it is absent.
  */
 
+import { examTiming } from "./examTiming.ts";
+
 export type LiveStudent = {
   submissionId: string;
   studentId: string;
@@ -34,7 +36,18 @@ export type LiveExam = {
   examId: string;
   title: string;
   durationMinutes: number;
+  /** Papers being written right now: a heartbeat inside `ABANDONED_AFTER_SECONDS`. */
   live: LiveStudent[];
+  /**
+   * Papers that were opened and left. Counted apart from `live` because a teacher
+   * reading "144 wanaendelea" at 11 a.m. for a paper whose last keystroke was
+   * yesterday evening is being told something untrue.
+   */
+  abandoned: LiveStudent[];
+  abandonedCount: number;
+  /** True once the window has closed, so no paper can still be in the room. */
+  closed: boolean;
+  /** Opened and not submitted, whether still being written or not. */
   startedCount: number;
   submittedCount: number;
   /** Live students whose heartbeat has gone quiet for too long. */
@@ -47,6 +60,15 @@ export type LiveExam = {
 
 /** A student with no heartbeat for this long is shown as "kimya" (quiet). */
 export const STALE_AFTER_SECONDS = 90;
+
+/**
+ * A student with no heartbeat for this long is not in the room any more.
+ *
+ * The exam page beats every 60 s, and a phone that is asleep stops beating
+ * altogether. Ten minutes is long enough to ride out a locked screen or a tunnel,
+ * and short enough that "wanaandika sasa" is still a claim about now.
+ */
+export const ABANDONED_AFTER_SECONDS = 600;
 
 type Row = Record<string, unknown>;
 
@@ -82,6 +104,8 @@ export function buildLiveExams(
     duration_minutes: number | null;
     area_radius_m?: number | null;
     area_mode?: string | null;
+    start_time?: string | null;
+    end_time?: string | null;
   }>,
   submissions: Row[],
   questionCounts: Map<string, number>,
@@ -100,6 +124,9 @@ export function buildLiveExams(
       title: e.title,
       durationMinutes: e.duration_minutes ?? 0,
       live: [],
+      abandoned: [],
+      abandonedCount: 0,
+      closed: examTiming(e.start_time, e.end_time, now).phase === "ended",
       startedCount: 0,
       submittedCount: 0,
       staleCount: 0,
@@ -124,13 +151,11 @@ export function buildLiveExams(
     const idleSeconds = Math.max(0, Math.round((now - new Date(reference).getTime()) / 1000));
 
     group.startedCount++;
-    if (idleSeconds > STALE_AFTER_SECONDS) group.staleCount++;
 
     const liveDistanceM = num(row.live_distance_m);
     const outsideArea = group.radiusM > 0 && liveDistanceM != null && liveDistanceM > group.radiusM;
-    if (outsideArea) group.outsideCount++;
 
-    group.live.push({
+    const student: LiveStudent = {
       submissionId: str(row.id),
       studentId: str(row.student_id),
       regNo: str(row.reg_no),
@@ -152,7 +177,17 @@ export function buildLiveExams(
       outsideArea,
       deviceId: row.device_id ? str(row.device_id) : null,
       idleSeconds,
-    });
+    };
+
+    // A closed window means nobody can be writing, whatever a stale row says.
+    if (group.closed || idleSeconds > ABANDONED_AFTER_SECONDS) {
+      group.abandoned.push(student);
+      group.abandonedCount++;
+      continue;
+    }
+    if (idleSeconds > STALE_AFTER_SECONDS) group.staleCount++;
+    if (outsideArea) group.outsideCount++;
+    group.live.push(student);
   }
 
   for (const group of byExam.values()) {
@@ -164,6 +199,9 @@ export function buildLiveExams(
       Math.floor(Number(takerCounts[group.examId]) || 0),
     );
     group.live.sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    // Most recently seen first: the paper that just went quiet is the one a
+    // teacher can still do something about.
+    group.abandoned.sort((a, b) => a.idleSeconds - b.idleSeconds);
   }
 
   return [...byExam.values()].filter((g) => g.startedCount > 0 || g.submittedCount > 0);

@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 
 import { buildLiveExams, type LiveExam } from "./liveExams";
+import { missingColumn, missingEmbed } from "./postgrestErrors.ts";
 import { loadTakerCounts } from "./takerCounts";
 
 type SubmissionRow = {
@@ -67,6 +68,15 @@ const PAGE_SIZE = 1000;
 // exists so a broken filter cannot loop forever, not to bound the cohort.
 const MAX_PAGES = 200;
 
+/**
+ * Columns the database has already been proven not to have.
+ *
+ * Kept for the life of the page so a 15-second poll does not ask again for a
+ * column that is missing: the panel used to spend one 400 per optional column,
+ * every poll, forever.
+ */
+const knownMissing = new Set<string>();
+
 async function fetchSubmissionRows(ids: string[]): Promise<SubmissionRow[]> {
   const optional = [
     "answered_count",
@@ -88,7 +98,7 @@ async function fetchSubmissionRows(ids: string[]): Promise<SubmissionRow[]> {
     // on a panel that polls every 15 seconds.
     "students(full_name)",
   ];
-  let columns = [...base, ...optional];
+  let columns = [...base, ...optional].filter((c) => !knownMissing.has(c));
   const all: SubmissionRow[] = [];
 
   // One pass per droppable column, plus the pass that finally succeeds.
@@ -112,14 +122,18 @@ async function fetchSubmissionRows(ids: string[]): Promise<SubmissionRow[]> {
         // A missing optional column is expected on an un-migrated database and is
         // dropped silently. A broken embed is not: it would empty the panel, so it
         // falls back to the name lookup below instead.
-        if (namesColumn(error, "students")) {
+        if (missingEmbed(error, "students")) {
+          knownMissing.add("students(full_name)");
           columns = columns.filter((c) => c !== "students(full_name)");
           retryWanted = true;
           break;
         }
-        const missing = optional.find((c) => columns.includes(c) && namesColumn(error, c));
-        // Not a missing optional column: nothing to salvage by retrying.
-        if (!missing) return all;
+        // Only the column the database actually named. Dropping the first one it
+        // asked about instead cost `answered_count` and `last_seen_at` on a
+        // database that was merely missing `live_distance_m`.
+        const missing = missingColumn(error);
+        if (!missing || !columns.includes(missing)) return all;
+        knownMissing.add(missing);
         columns = columns.filter((c) => c !== missing);
         retryWanted = true;
         break;
@@ -169,7 +183,7 @@ export async function fetchFinishedStudents(
   pageSize = PAGE_SIZE,
 ): Promise<FinishedStudent[]> {
   const base = "id, exam_id, student_id, reg_no, submitted_at, score, max_score";
-  const withName = `${base}, students(full_name)`;
+  const withName = knownMissing.has("students(full_name)") ? base : `${base}, students(full_name)`;
 
   // Every finished paper, not the first page of them. A 10,000-student exam has
   // 10,000 finished rows, and PostgREST stops at 1,000 per response — the old
@@ -206,7 +220,8 @@ export async function fetchFinishedStudents(
   if (error) {
     // An unavailable embed is the only thing worth retrying without: the rows are
     // the point, the names are a nicety.
-    if (!namesColumn(error, "students")) return [];
+    if (!missingEmbed(error, "students")) return [];
+    knownMissing.add("students(full_name)");
     ({ rows } = await readAll(base));
   }
   if (rows.length === 0) return [];
@@ -240,31 +255,25 @@ async function loadExamRows(): Promise<
     duration_minutes: number | null;
     area_radius_m?: number | null;
     area_mode?: string | null;
+    start_time?: string | null;
+    end_time?: string | null;
   }>
 > {
   const withFence = await supabase
     .from("exams")
-    .select("id, title, duration_minutes, area_radius_m, area_mode")
+    .select("id, title, duration_minutes, area_radius_m, area_mode, start_time, end_time")
     .order("created_at", { ascending: false })
     .limit(50);
   if (!withFence.error) return (withFence.data ?? []) as never;
 
+  // The window is not optional — without it the panel cannot tell a paper that is
+  // still open from one that closed yesterday — so it is kept in the fallback.
   const plain = await supabase
     .from("exams")
-    .select("id, title, duration_minutes")
+    .select("id, title, duration_minutes, start_time, end_time")
     .order("created_at", { ascending: false })
     .limit(50);
   return (plain.data ?? []) as never;
-}
-
-/** True when a PostgREST error names this column as unknown. */
-function namesColumn(error: unknown, column: string): boolean {
-  const e = error as { code?: string; message?: string } | null;
-  if (!e) return false;
-  return (
-    e.code === "42703" ||
-    new RegExp(`['"\`]?${column}['"\`]?\\s+does not exist`, "i").test(e.message || "")
-  );
 }
 
 /**
@@ -306,6 +315,8 @@ export async function loadLiveExams(): Promise<LiveExam[]> {
     duration_minutes: number | null;
     area_radius_m?: number | null;
     area_mode?: string | null;
+    start_time?: string | null;
+    end_time?: string | null;
   }>;
   if (exams.length === 0) return [];
 
@@ -438,8 +449,8 @@ export async function writeLiveLocation(
       .is("submitted_at", null);
 
     if (!error) return;
-    const missing = Object.keys(payload).find((c) => namesColumn(error, c));
-    if (!missing) return;
+    const missing = missingColumn(error);
+    if (!missing || !(missing in payload)) return;
     delete payload[missing];
     if (Object.keys(payload).length === 0) return;
   }
