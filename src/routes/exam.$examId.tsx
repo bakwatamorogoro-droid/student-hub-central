@@ -250,11 +250,20 @@ function ExamPage() {
         nav({ to: "/register" });
         return false;
       }
-      const { data: s } = await supabase
-        .from("students")
+      // Four reads that do not depend on each other. They go out together because
+      // "everyone starts at once" is the one moment that matters: ten thousand
+      // students each waiting four round trips in a row is four times the queue
+      // for the same four answers.
+      const studentReq = supabase.from("students").select("*").ilike("reg_no", reg).maybeSingle();
+      const examReq = supabase.from("exams").select("*").eq("id", examId).maybeSingle();
+      const areaReq = loadArea();
+      const questionsReq = supabase
+        .from("questions")
         .select("*")
-        .ilike("reg_no", reg)
-        .maybeSingle();
+        .eq("exam_id", examId)
+        .order("position");
+
+      const { data: s } = await studentReq;
       if (!s) {
         toast.error("Hujajisajili");
         nav({ to: "/register" });
@@ -262,7 +271,7 @@ function ExamPage() {
       }
       // Kifaa chochote kinaruhusiwa - hakuna kizuizi cha device
       setStudent(s);
-      const { data: e } = await supabase.from("exams").select("*").eq("id", examId).maybeSingle();
+      const { data: e } = await examReq;
       if (!e) {
         toast.error("Mtihani haupo");
         nav({ to: "/exams" });
@@ -290,7 +299,7 @@ function ExamPage() {
       // huenda hazipo bado kwenye hifadhidata, kwa hivyo zikikataliwa tunarudi kwenye
       // kituo pekee (kinachojulikana kuwepo) na umbali wa kawaida. Mtihani hauvunjiki,
       // na geofence inaanza kufanya kazi mara kituo kinapowekwa.
-      const loadArea = async () => {
+      async function loadArea() {
         const full = await supabase
           .from("app_settings")
           .select("attendance_lat,attendance_lng,exam_radius_m,exam_gps_required")
@@ -303,10 +312,10 @@ function ExamPage() {
           .eq("id", 1)
           .maybeSingle();
         return (lean.data as Record<string, unknown> | null) ?? null;
-      };
+      }
 
       try {
-        const row = await loadArea();
+        const row = await areaReq;
         const school = row
           ? {
               lat: (row.attendance_lat as number | null) ?? null,
@@ -349,11 +358,7 @@ function ExamPage() {
       } catch (err) {
         console.error("Eneo la mtihani halikuweza kupimwa", err);
       }
-      const { data: qs } = await supabase
-        .from("questions")
-        .select("*")
-        .eq("exam_id", examId)
-        .order("position");
+      const { data: qs } = await questionsReq;
       const all = qs || [];
       // In group-assignment mode, show ONLY the chosen question
       setQuestions(isAssignment ? all.filter((x: any) => x.id === pickedQid) : all);
@@ -737,34 +742,53 @@ function ExamPage() {
   useEffect(() => {
     if (!started || !submissionId) return;
     void touchSubmission(submissionId, answeredCountRef.current);
-    const timer = setInterval(
-      () => void touchSubmission(submissionId, answeredCountRef.current),
-      HEARTBEAT_MS,
-    );
-    return () => clearInterval(timer);
+    // A jittered beat rather than a fixed interval. Ten thousand papers opened in
+    // the same minute would otherwise send ten thousand updates in the same second
+    // a minute later — a spike the panel does not need and the database pays for.
+    // ±20% spreads them over twelve seconds.
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const beat = (delay: number) => {
+      timer = setTimeout(async () => {
+        if (stopped) return;
+        await touchSubmission(submissionId, answeredCountRef.current);
+        if (!stopped) beat(HEARTBEAT_MS * (0.8 + Math.random() * 0.4));
+      }, delay);
+    };
+    beat(HEARTBEAT_MS * (0.8 + Math.random() * 0.4));
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
   }, [started, submissionId]);
 
   const beginExam = async () => {
     // Zuia kufanya mtihani mara mbili (kwa reg_no AU full_name)
     try {
-      const { data: prev } = await supabase
-        .from("submissions")
-        .select("id, reg_no")
-        .eq("exam_id", examId)
-        .or(`reg_no.eq.${student.reg_no},student_id.eq.${student.id}`)
-        .not("submitted_at", "is", null)
-        .limit(1);
+      // The two lookups do not depend on each other, so they go out together: the
+      // start of a paper is the busiest second of the term.
+      const [prevRes, sameNameRes] = await Promise.all([
+        supabase
+          .from("submissions")
+          .select("id, reg_no")
+          .eq("exam_id", examId)
+          .or(`reg_no.eq.${student.reg_no},student_id.eq.${student.id}`)
+          .not("submitted_at", "is", null)
+          .limit(1),
+        // Pia angalia kwa jina kamili (kuzuia mtu mwingine kutumia reg tofauti lakini jina lile lile)
+        supabase
+          .from("students")
+          .select("id")
+          .ilike("full_name", student.full_name)
+          .neq("id", student.id),
+      ]);
+      const prev = prevRes.data;
       if (prev && prev.length > 0) {
         toast.error("Tayari umeshafanya mtihani huu. Hauruhusiwi kurudia.");
         nav({ to: "/results" });
         return;
       }
-      // Pia angalia kwa jina kamili (kuzuia mtu mwingine kutumia reg tofauti lakini jina lile lile)
-      const { data: sameName } = await supabase
-        .from("students")
-        .select("id")
-        .ilike("full_name", student.full_name)
-        .neq("id", student.id);
+      const sameName = sameNameRes.data;
       if (sameName && sameName.length > 0) {
         const ids = sameName.map((x: any) => x.id);
         const { data: prevByName } = await supabase

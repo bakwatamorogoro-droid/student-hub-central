@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { confirmAction } from "@/lib/alerts";
-import { forceSubmitSubmission, loadLiveExams } from "@/lib/liveExamsApi";
+import { forceSubmitSubmission, fetchFinishedStudents, loadLiveExams } from "@/lib/liveExamsApi";
+import type { FinishedStudent } from "@/lib/liveExamsApi";
 import type { LiveExam, LiveStudent } from "@/lib/liveExams";
 import { toast } from "@/lib/toast";
 import {
@@ -16,6 +17,10 @@ import {
   RefreshCw,
   Square,
   Users,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ClipboardCheck,
 } from "lucide-react";
 
 /** How often the panel refreshes. A teacher watching a class needs seconds, not minutes. */
@@ -155,6 +160,27 @@ function ExamLiveCard({
       ? Math.round((exam.submittedCount / (exam.startedCount + exam.submittedCount)) * 100)
       : 0;
 
+  // The finished roll. Loaded the first time the teacher opens it, then kept for the
+  // life of the card: the live poll below does not touch it, so a paper handed in
+  // stays on the list instead of vanishing from the panel.
+  const [showFinished, setShowFinished] = useState(false);
+  const [finished, setFinished] = useState<FinishedStudent[] | null>(null);
+  const [loadingFinished, setLoadingFinished] = useState(false);
+
+  const toggleFinished = async () => {
+    const next = !showFinished;
+    setShowFinished(next);
+    if (!next || finished !== null) return;
+    setLoadingFinished(true);
+    try {
+      setFinished(await fetchFinishedStudents(exam.examId));
+    } catch {
+      setFinished([]);
+    } finally {
+      setLoadingFinished(false);
+    }
+  };
+
   return (
     <div className="rounded-xl border border-border/70 bg-card/60">
       <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-2.5">
@@ -242,6 +268,52 @@ function ExamLiveCard({
           ))}
         </ul>
       )}
+
+      <div className="border-t border-border/60">
+        <button
+          type="button"
+          onClick={toggleFinished}
+          className="flex w-full items-center justify-between px-3 py-2 text-xs font-semibold text-muted-foreground transition hover:text-foreground"
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <ClipboardCheck className="h-3.5 w-3.5" /> Waliofanya ({exam.submittedCount})
+          </span>
+          {showFinished ? (
+            <ChevronUp className="h-3.5 w-3.5" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5" />
+          )}
+        </button>
+        {showFinished &&
+          (loadingFinished ? (
+            <p className="px-3 pb-3 text-xs text-muted-foreground">Inapakia…</p>
+          ) : finished && finished.length > 0 ? (
+            <ul className="divide-y divide-border/50">
+              {finished.map((f) => (
+                <li key={f.submissionId} className="flex items-center gap-2 px-3 py-2">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                    <Check className="h-3 w-3" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm">{f.fullName || f.regNo}</div>
+                    <div className="text-[11px] text-muted-foreground">
+                      <span className="font-mono">{f.regNo}</span> • amemaliza{" "}
+                      {new Date(f.submittedAt).toLocaleTimeString("sw-TZ")}
+                    </div>
+                  </div>
+                  {f.score != null && (
+                    <span className="shrink-0 text-xs font-bold tabular-nums">
+                      {Number(f.score).toFixed(1)}
+                      <span className="text-muted-foreground">/{f.maxScore ?? "—"}</span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="px-3 pb-3 text-xs text-muted-foreground">Hakuna aliyemaliza bado.</p>
+          ))}
+      </div>
     </div>
   );
 }

@@ -19,6 +19,8 @@ import {
   BookOpen,
   Lock,
   MapPin,
+  FileX2,
+  CalendarClock,
 } from "lucide-react";
 import { gradeShortAnswer } from "@/lib/grading.functions";
 import { buildReferenceAnswer } from "@/lib/referenceAnswer";
@@ -28,6 +30,7 @@ import { findStudentsByQuery } from "@/lib/studentSearch";
 import { verifyStudentByPhone } from "@/lib/studentAccount";
 import { StudentMatchesPicker } from "@/components/StudentMatchesPicker";
 import { formatAcademicSummary } from "@/lib/academicTargeting";
+import { testLabel } from "@/lib/examCatalog";
 import { toast } from "@/lib/toast";
 import { storageGet, storageSet } from "@/lib/safe-storage";
 
@@ -70,6 +73,10 @@ function ResultsPage() {
     Record<string, { sum: number; max: number; count: number; title: string }>
   >({});
   const [searched, setSearched] = useState(false);
+  // Published papers the student has no submission for. The page answers "what did
+  // I get", and the honest answer for a paper that was sat by the class and
+  // published without this student is a plain statement, not an empty page.
+  const [missedExams, setMissedExams] = useState<any[]>([]);
   const [retrying, setRetrying] = useState(false);
   const [questionsByExam, setQuestionsByExam] = useState<Record<string, any[]>>({});
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -203,6 +210,13 @@ function ResultsPage() {
     }
     const fixed = await retryGrading(published);
     setRows([...fixed]);
+    const satIds = new Set(fixed.map((r: any) => r.exam_id));
+    const { data: publishedExams } = await supabase
+      .from("exams")
+      .select("id, title, test_number, created_at")
+      .eq("results_published", true)
+      .order("created_at", { ascending: false });
+    setMissedExams((publishedExams || []).filter((e: any) => !satIds.has(e.id)));
     setSearched(true);
 
     if (s && s.semina && s.student_group) {
@@ -249,6 +263,7 @@ function ResultsPage() {
     if (!reg) return;
     resetGate();
     setRows([]);
+    setMissedExams([]);
     setQuestionsByExam({});
     setGroupTotals({});
     const results = await findStudentsByQuery(reg);
@@ -542,7 +557,7 @@ function ResultsPage() {
           </Card>
         )}
 
-        {searched && !needsPin && rows.length === 0 && (
+        {searched && !needsPin && rows.length === 0 && missedExams.length === 0 && (
           <p className="text-center text-muted-foreground">Hakuna matokeo yaliyopublishiwa bado.</p>
         )}
 
@@ -761,6 +776,35 @@ function ResultsPage() {
                 </Card>
               );
             })}
+          </div>
+        )}
+
+        {!needsPin && missedExams.length > 0 && (
+          <div className="mt-8 space-y-3">
+            <div className="flex items-center gap-2">
+              <CalendarClock className="h-4 w-4 text-muted-foreground" />
+              <h2 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+                Mitihani iliyotangazwa
+              </h2>
+            </div>
+            {missedExams.map((e) => (
+              <Card key={e.id} className="overflow-hidden border-dashed bg-muted/30">
+                <CardContent className="flex items-start gap-3 p-4">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+                    <FileX2 className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="font-bold leading-snug">
+                      Samahani, hukufanya {testLabel(e) ?? e.title}
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Matokeo ya mtihani huu yametangazwa, lakini mfumo hauna kumbukumbu ya majibu
+                      yako. Kama ulifanya mtihani huu, wasiliana na mwalimu au CR.
+                    </p>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
           </div>
         )}
       </main>

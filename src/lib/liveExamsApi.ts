@@ -34,6 +34,12 @@ function str(value: unknown): string {
   return value == null ? "" : String(value);
 }
 
+/** PostgREST sends `numeric` as a string, so both shapes have to parse. */
+function num(value: unknown): number | null {
+  const n = typeof value === "string" ? Number(value) : value;
+  return typeof n === "number" && Number.isFinite(n) ? n : null;
+}
+
 /**
  * Reads the live rows, dropping any column the database does not have yet, and
  * paging through the result.
@@ -136,6 +142,64 @@ function embeddedName(students: unknown): string {
   const one = Array.isArray(students) ? students[0] : students;
   if (!one || typeof one !== "object") return "";
   return str((one as { full_name?: unknown }).full_name);
+}
+
+export type FinishedStudent = {
+  submissionId: string;
+  regNo: string;
+  fullName: string;
+  submittedAt: string;
+  score: number | null;
+  maxScore: number | null;
+};
+
+/**
+ * The papers already handed in for one exam.
+ *
+ * Fetched only when the teacher opens the list. A finished paper is deliberately out
+ * of the live query — including it would put the whole class back into every 15 s
+ * poll — but "who is writing" and "who has finished" are two halves of the same
+ * roll, and a teacher taking attendance should not have to leave the panel for the
+ * second half.
+ */
+export async function fetchFinishedStudents(
+  examId: string,
+  limit = 500,
+): Promise<FinishedStudent[]> {
+  const base = "id, exam_id, student_id, reg_no, submitted_at, score, max_score";
+  const withName = `${base}, students(full_name)`;
+
+  const run = (columns: string) =>
+    supabase
+      .from("submissions")
+      .select(columns)
+      .eq("exam_id", examId)
+      .not("submitted_at", "is", null)
+      .order("submitted_at", { ascending: false })
+      .limit(limit);
+
+  let res = await run(withName);
+  if (res.error) {
+    if (!namesColumn(res.error, "students")) return [];
+    res = await run(base);
+  }
+  const rows = (res.data ?? []) as unknown as Array<
+    Record<string, unknown> & { students?: unknown }
+  >;
+  if (rows.length === 0) return [];
+
+  // Names come with the rows when the embed is available; otherwise one batched lookup.
+  const needNames = rows.some((r) => !embeddedName(r.students));
+  const byId = needNames ? await fetchStudentNames(rows.map((r) => str(r.student_id))) : new Map();
+
+  return rows.map((r) => ({
+    submissionId: str(r.id),
+    regNo: str(r.reg_no),
+    fullName: embeddedName(r.students) || byId.get(str(r.student_id)) || str(r.reg_no),
+    submittedAt: str(r.submitted_at),
+    score: num(r.score),
+    maxScore: num(r.max_score),
+  }));
 }
 
 /**

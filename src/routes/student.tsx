@@ -28,6 +28,7 @@ import {
   CheckCircle2,
   Users,
   LayoutGrid,
+  Save,
 } from "lucide-react";
 import { findStudentsByQuery } from "@/lib/studentSearch";
 import { StudentMatchesPicker } from "@/components/StudentMatchesPicker";
@@ -382,6 +383,73 @@ function Page() {
    * front of every typo fix was pure friction. The request row is still written, as
    * `approved`, so there is a record of who changed what and when.
    */
+  /**
+   * The one correction that never waits for the admin: the student's own name and Reg
+   * Namba.
+   *
+   * Everything else on this form decides where the student sits or what they study, so it
+   * stays behind the grant. A misspelt name or a wrong digit in the Reg Namba is a
+   * different thing: it follows the student into every result sheet, and the only person
+   * who can spot it is the one holding the phone. The RPC moves their earlier submissions
+   * to the new Reg Namba in the same call, so a correction does not lose the results that
+   * were recorded under the old one.
+   */
+  const saveIdentityOnly = async () => {
+    if (!student) return;
+    const newReg = (edit.new_reg_no || "").trim().toUpperCase();
+    const newName = (edit.new_full_name || "").trim();
+    if (!newReg || !newName) {
+      toast.error(t("identity_required"));
+      return;
+    }
+    if (newReg === student.reg_no && newName === student.full_name) {
+      toast.info(t("nothing_changed"));
+      return;
+    }
+
+    const changed: string[] = [];
+    if (newReg !== student.reg_no) changed.push("reg_no");
+    if (newName !== student.full_name) changed.push("full_name");
+
+    setSubmitting(true);
+    // The audit row is best effort: the correction must still save on a database where a
+    // later column has not been added yet.
+    await retryWithoutMissingColumns(
+      {
+        student_id: student.id,
+        current_reg_no: student.reg_no,
+        current_full_name: student.full_name,
+        new_reg_no: newReg,
+        new_full_name: newName,
+        changed_fields: changed,
+        status: "approved",
+        reviewed_at: new Date().toISOString(),
+        reason: null,
+      },
+      async (body) =>
+        (await (supabase as any).from("profile_update_requests").insert(body)) as never,
+    );
+
+    const { error } = await (supabase as any).rpc("apply_profile_update", {
+      p_student_id: student.id,
+      p_new_reg_no: newReg,
+      p_new_full_name: newName,
+      p_new_semina: null,
+      p_new_group: null,
+    });
+    setSubmitting(false);
+    if (error) {
+      toast.error(error.message || "Imeshindikana kuhifadhi. Jaribu tena.");
+      return;
+    }
+
+    storageSet("student_reg", newReg);
+    setReg(newReg);
+    setStudent({ ...student, reg_no: newReg, full_name: newName });
+    setEdit((e) => ({ ...e, new_reg_no: newReg, new_full_name: newName }));
+    toast.success(t("identity_saved"));
+  };
+
   const saveAndConfirm = async (): Promise<boolean> => {
     if (!student) return false;
     if (!editable) {
@@ -848,6 +916,12 @@ function Page() {
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
                     {t("group_edit_help")}
                   </p>
+                  {!editable && (
+                    <p className="flex items-start gap-2 rounded-xl border border-primary/25 bg-primary/5 p-3 text-xs text-muted-foreground">
+                      <Save className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                      {t("identity_help")}
+                    </p>
+                  )}
                   <div className="grid sm:grid-cols-2 gap-3">
                     <div>
                       <Label>{t("new_reg")}</Label>
@@ -945,18 +1019,35 @@ function Page() {
               <Button variant="outline" onClick={() => setStep(1)} disabled={submitting}>
                 <ArrowLeft className="h-4 w-4" /> {t("back")}
               </Button>
-              <Button
-                onClick={() => setAskConfirm(true)}
-                disabled={submitting || !editable}
-                className="font-bold"
-              >
-                {submitting ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Lock className="h-4 w-4" />
+              <div className="flex flex-wrap items-center gap-2">
+                {!editable && (
+                  <Button
+                    variant="secondary"
+                    onClick={saveIdentityOnly}
+                    disabled={submitting}
+                    className="font-bold"
+                  >
+                    {submitting ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Save className="h-4 w-4" />
+                    )}
+                    {t("identity_save")}
+                  </Button>
                 )}
-                {submitting ? t("saving") : t("save_details")}
-              </Button>
+                <Button
+                  onClick={() => setAskConfirm(true)}
+                  disabled={submitting || !editable}
+                  className="font-bold"
+                >
+                  {submitting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Lock className="h-4 w-4" />
+                  )}
+                  {submitting ? t("saving") : t("save_details")}
+                </Button>
+              </div>
             </CardFooter>
           </Card>
         )}

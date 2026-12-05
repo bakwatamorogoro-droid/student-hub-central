@@ -680,6 +680,23 @@ const dict: Record<string, { sw: string; en: string }> = {
     en: "The admin opened your form so you can correct it. Make your changes, then tap Save changes. This permission ends as soon as you save.",
   },
   edit_unlocked_banner: { sw: "Umefunguliwa na admin", en: "Opened by the admin" },
+  identity_title: {
+    sw: "Jina na Reg Namba",
+    en: "Name and Reg number",
+  },
+  identity_help: {
+    sw: "Jina lako na Reg Namba vinaweza kurekebishwa wakati wowote — hata Update Taarifa ikiwa imezimwa. Vitu vingine vinahitaji ruhusa ya admin.",
+    en: "Your name and Reg number can be corrected at any time, even while Update Taarifa is off. Everything else needs the admin's permission.",
+  },
+  identity_save: { sw: "Hifadhi jina na Reg Namba", en: "Save name and Reg number" },
+  identity_saved: {
+    sw: "Jina na Reg Namba zimehifadhiwa. Matokeo yako yote yamehamishiwa kwenye Reg Namba hii.",
+    en: "Your name and Reg number are saved. All your results now sit under this Reg number.",
+  },
+  identity_required: {
+    sw: "Jaza jina kamili na Reg Namba kabla ya kuhifadhi.",
+    en: "Fill in your full name and Reg number before saving.",
+  },
   edit_spent_title: {
     sw: "Umekwisha kurekebisha mara moja",
     en: "You have already used your one update",
