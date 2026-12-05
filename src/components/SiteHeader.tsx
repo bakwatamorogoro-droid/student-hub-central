@@ -20,6 +20,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
+import { APPEALS_SEEN_EVENT, studentUnseenReplies } from "@/lib/appealNotifications";
+import { storageGet } from "@/lib/safe-storage";
 
 export function SiteHeader() {
   const { t, lang, setLang } = useI18n();
@@ -32,6 +34,24 @@ export function SiteHeader() {
    */
   const navRef = useRef<HTMLElement>(null);
   const [overflow, setOverflow] = useState({ start: false, end: false });
+  const [appealReplies, setAppealReplies] = useState(0);
+
+  useEffect(() => {
+    const refresh = () => {
+      const reg = storageGet("student_reg");
+      if (!reg) return setAppealReplies(0);
+      studentUnseenReplies(reg)
+        .then(setAppealReplies)
+        .catch(() => setAppealReplies(0));
+    };
+    refresh();
+    window.addEventListener(APPEALS_SEEN_EVENT, refresh);
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      window.removeEventListener(APPEALS_SEEN_EVENT, refresh);
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const syncOverflow = useCallback(() => {
     const el = navRef.current;
@@ -140,6 +160,7 @@ export function SiteHeader() {
                   to: "/appeal",
                   label: t("nav_appeal"),
                   icon: <ShieldQuestion className="h-3.5 w-3.5" />,
+                  badge: appealReplies,
                 },
                 {
                   to: "/student",
@@ -180,6 +201,11 @@ export function SiteHeader() {
                 >
                   {l.icon}
                   {l.label}
+                  {"badge" in l && l.badge ? (
+                    <span className="ml-0.5 rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                      {l.badge}
+                    </span>
+                  ) : null}
                 </Link>
               ))}
               <Button

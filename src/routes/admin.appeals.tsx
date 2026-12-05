@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast";
 import { getDbStatus } from "@/lib/dbStatus";
+import { announceAppealsSeen } from "@/lib/appealNotifications";
 import {
   STATUS_LABELS,
   isOpenStatus,
@@ -155,7 +156,7 @@ function Page() {
     if (!current) return;
     setNote(current.admin_note || "");
     if (unseenCount(current, messages, "admin") > 0) {
-      void markSeen(current.id, "admin");
+      void markSeen(current.id, "admin").then(announceAppealsSeen);
     }
   }, [current, messages]);
 

@@ -27,6 +27,7 @@ import {
   type AppealStatus,
 } from "@/lib/appeals";
 import { formatAcademicSummary } from "@/lib/academicTargeting";
+import { announceAppealsSeen } from "@/lib/appealNotifications";
 import {
   AlertCircle,
   BadgeCheck,
@@ -277,8 +278,21 @@ function AppealPage() {
   useEffect(() => {
     if (!student || !openId) return;
     const appeal = appeals.find((a) => a.id === openId);
-    if (appeal) void markSeen(appeal.id, "student");
+    if (appeal)
+      void markSeen(appeal.id, "student").then(() => {
+        if (isOpenStatus(appeal.status)) announceAppealsSeen();
+      });
   }, [openId, appeals, student]);
+
+  // A reply only exists inside the system, so the open page has to go and look
+  // for it; the student should not have to reload to see the teacher's answer.
+  useEffect(() => {
+    if (!student) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshAppeals(student.reg_no);
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [student, refreshAppeals]);
 
   return (
     <div className="min-h-screen bg-background">

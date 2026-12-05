@@ -1,6 +1,7 @@
 import { createFileRoute, Link, Outlet, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { isAdmin, adminLogout } from "@/lib/admin-session";
+import { APPEALS_SEEN_EVENT, adminPendingAppeals } from "@/lib/appealNotifications";
 import { AdminLogin } from "@/components/AdminLogin";
 import { Button } from "@/components/ui/button";
 import {
@@ -55,6 +56,22 @@ const NAV = [
 function AdminSidebar({ onLogout }: { onLogout: () => void }) {
   const { state } = useSidebar();
   const collapsed = state === "collapsed";
+  const [pendingAppeals, setPendingAppeals] = useState(0);
+
+  useEffect(() => {
+    const refresh = () => {
+      adminPendingAppeals()
+        .then(setPendingAppeals)
+        .catch(() => setPendingAppeals(0));
+    };
+    refresh();
+    window.addEventListener(APPEALS_SEEN_EVENT, refresh);
+    const timer = window.setInterval(refresh, 60_000);
+    return () => {
+      window.removeEventListener(APPEALS_SEEN_EVENT, refresh);
+      window.clearInterval(timer);
+    };
+  }, []);
   return (
     <Sidebar collapsible="icon" className="border-r border-primary/15">
       <SidebarContent className="bg-card/85 backdrop-blur-2xl">
@@ -78,6 +95,11 @@ function AdminSidebar({ onLogout }: { onLogout: () => void }) {
                     >
                       <item.icon className="h-4 w-4 shrink-0" />
                       {!collapsed && <span>{item.label}</span>}
+                      {item.to === "/admin/appeals" && pendingAppeals > 0 && (
+                        <span className="ml-auto rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">
+                          {pendingAppeals}
+                        </span>
+                      )}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
