@@ -49,6 +49,14 @@ function examLabel(e: PublishedExam) {
   return e.test_number ? `Test ${e.test_number} — ${e.title}` : e.title;
 }
 
+/** The cohort a paper was written for, as the teacher set it. */
+function targetLabel(e: PublishedExam): string | null {
+  const parts: string[] = [];
+  if (e.target_study_year) parts.push(`Mwaka wa ${e.target_study_year}`);
+  if (e.target_academic_year) parts.push(e.target_academic_year);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
 /** Marks of a published paper: how many sat, how many did not, how they scored. */
 export function MarksDashboard() {
   const [exams, setExams] = useState<PublishedExam[]>([]);
@@ -184,6 +192,11 @@ export function MarksDashboard() {
             <p className="text-xs text-muted-foreground">
               Hesabu hizi zinajengwa kutoka karatasi zilizowasilishwa na orodha ya waliosajiliwa.
             </p>
+            {targetLabel(exam) && (
+              <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-primary/25 bg-background/70 px-2 py-0.5 text-[11px] font-bold text-primary">
+                <Users className="h-3 w-3" /> Walengwa: {targetLabel(exam)}
+              </span>
+            )}
           </div>
           <Link
             to="/admin/submissions"
@@ -228,7 +241,7 @@ export function MarksDashboard() {
             sub={
               view.missing === null
                 ? "orodha ya wanafunzi haipatikani"
-                : `kati ya ${view.expected} waliosajiliwa`
+                : `kati ya ${view.expected} ${targetLabel(exam) ? "walengwa" : "waliosajiliwa"}`
             }
           />
           <Stat
