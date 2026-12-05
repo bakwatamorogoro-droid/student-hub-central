@@ -25,6 +25,7 @@ import {
 } from "@/lib/appeals";
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Clock,
   Eye,
@@ -605,6 +606,14 @@ function Page() {
                       <XCircle className="mr-1 h-4 w-4" /> Imekataliwa
                     </Button>
                   </div>
+                  <p className="mt-2 flex items-start gap-1.5 rounded-xl bg-rose-50 p-2 text-[11px] leading-relaxed text-rose-900">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      Mwanafunzi ameambiwa kwamba taarifa za uongo hufuta matokeo yake yote.
+                      Ukibaini uongo, kataa malalamiko na futa matokeo yake kwenye ukurasa wa
+                      Mwanafunzi.
+                    </span>
+                  </p>
                   <p className="mt-2 flex items-center gap-1 text-[11px] text-muted-foreground">
                     <Clock className="h-3 w-3" /> Mwisho kubadilishwa {stamp(current.updated_at)}
                   </p>

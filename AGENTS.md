@@ -2806,6 +2806,18 @@ whole notification layer.
 - The student's open thread re-reads every 30 s (skipped while the tab is
   hidden), because the teacher's answer must appear without a reload.
 
+### An appeal corrects a mistake; it does not negotiate a mark
+
+Both sides of the feature say so, in the same words: the student must tick
+"Nakubali kwamba taarifa nilizoweka ni za kweli" before **Wasilisha** unlocks, and
+the warning above it states the consequence — a false claim means the lecturer
+deletes the student's results outright. The admin's decision panel repeats it so
+the person pressing "Imekataliwa" knows what the student was told.
+
+The checkbox is not decoration: it is the record that the student was warned,
+and `truthConfirmed` resets after each filing so the next appeal is confirmed on
+its own.
+
 ### The same answer is printed wherever the student is looking
 
 A reply is written once, in `appeal_messages`, and three surfaces read it:

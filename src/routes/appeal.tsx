@@ -38,6 +38,7 @@ import {
 } from "@/lib/appealView";
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowRight,
   BadgeCheck,
   Check,
@@ -150,6 +151,7 @@ function AppealPage() {
   const [pickedExam, setPickedExam] = useState<string>(examParam ?? "");
   const [reason, setReason] = useState<string>(examParam ? "not_in_marks" : "");
   const [sending, setSending] = useState(false);
+  const [truthConfirmed, setTruthConfirmed] = useState(false);
   const [draft, setDraft] = useState<Record<string, string>>({});
 
   const refreshAppeals = useCallback(async (regNo: string) => {
@@ -282,6 +284,7 @@ function AppealPage() {
     toast.success("Malalamiko yako yamewasilishwa. Mwalimu atakujibu hapa.");
     setPickedExam("");
     setReason("");
+    setTruthConfirmed(false);
     const mine = await refreshAppeals(student.reg_no);
     setOpenId(mine[0]?.id ?? null);
   };
@@ -350,6 +353,14 @@ function AppealPage() {
             )}
           </div>
         </section>
+
+        <div className="flex items-start gap-2.5 rounded-2xl border border-rose-300/60 bg-rose-50/70 px-4 py-3">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
+          <p className="text-xs leading-relaxed text-rose-900">
+            <b>Angalizo:</b> malalamiko ni ya kurekebisha kosa la mfumo. Ukidanganya taarifa,
+            mhadhiri atafuta matokeo yako yote moja kwa moja.
+          </p>
+        </div>
 
         {!student && (
           <div className="grid gap-4 md:grid-cols-[1.15fr_0.85fr]">
@@ -764,11 +775,34 @@ function AppealPage() {
 
                 <div>
                   <StepTitle n={3} text="Wasilisha" />
+                  <div className="mt-2 rounded-2xl border-2 border-rose-300/70 bg-rose-50/80 p-4">
+                    <p className="flex items-center gap-2 text-sm font-bold text-rose-900">
+                      <AlertTriangle className="h-4 w-4 shrink-0" /> Angalizo: usidanganye
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-rose-900">
+                      Ukidanganya taarifa — ukisema umefanya mtihani ambao hukufanya, au ukigeuza
+                      ukweli kuhusu alama zako — mhadhiri atafuta matokeo yako <b>yote</b> moja kwa
+                      moja. Malalamiko ni kwa ajili ya kurekebisha kosa la mfumo, si kubadilisha
+                      alama.
+                    </p>
+                    <label className="mt-3 flex cursor-pointer items-start gap-2 text-xs font-semibold text-rose-950">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 h-4 w-4 accent-rose-600"
+                        checked={truthConfirmed}
+                        onChange={(e) => setTruthConfirmed(e.target.checked)}
+                      />
+                      <span>
+                        Nakubali kwamba taarifa nilizoweka ni za kweli, na nikidanganya matokeo
+                        yangu yatafutwa.
+                      </span>
+                    </label>
+                  </div>
                   <Button
-                    className="mt-2 w-full"
+                    className="mt-3 w-full"
                     size="lg"
                     onClick={() => void file()}
-                    disabled={busy || !pickedExam || !reason}
+                    disabled={busy || !pickedExam || !reason || !truthConfirmed}
                   >
                     {busy ? (
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
