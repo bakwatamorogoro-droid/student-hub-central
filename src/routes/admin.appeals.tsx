@@ -259,7 +259,7 @@ function Page() {
               rekodi yake, nawe unajibu hapa.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 md:shrink-0">
             <Kpi label="Zinaendelea" value={openCount} tone="amber" />
             <Kpi label="Zimetatuliwa" value={counts.resolved} tone="emerald" />
             <Kpi label="Jumla" value={counts.total} tone="slate" />
