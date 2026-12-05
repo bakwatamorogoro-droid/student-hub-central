@@ -2829,8 +2829,10 @@ sheets", never "how many students". The dashboard used to print 3,738 under
   papers submitted, and distinct students who submitted. `loadDashboardCounts()`
   is the only caller; when the function is missing it degrades to row counts and
   `peopleSubmitted` stays `null` so the tile can show a dash instead of a guess.
-- Distinct means `count(DISTINCT trim(reg_no))`: old rows carry a trailing space,
-  and 4 student records are duplicate rows of a real student. The students tile
+- Distinct means `count(DISTINCT canonical_reg_no(reg_no))` — the SQL twin of
+  `src/lib/regNo.ts` (`upper`, letters and digits only). Trimming alone is not
+  enough: `MUM2025-04-14217` and `MUM 2025-04 -14217` are one student. Four
+  student records are duplicate rows of a real student. The students tile
   says "1463 kumbukumbu · 4 rudufu" so the difference from the students page is
   explained rather than hidden; `/admin/duplicates` is where they get merged.
 - `exam_taker_counts()` stays a paper count, and the labels that show it say

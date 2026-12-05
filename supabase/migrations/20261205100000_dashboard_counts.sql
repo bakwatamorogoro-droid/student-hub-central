@@ -10,8 +10,11 @@
 --   papers_submitted — answer sheets handed in (what the per-exam frames count);
 --   people_submitted — distinct students who handed in at least one.
 --
--- `trim()` because old rows carry a trailing space in `reg_no`; without it the
--- same student counts twice and the total drifts above the roster.
+-- Counting is by `canonical_reg_no` — the same rule as `src/lib/regNo.ts`
+-- (upper-case, letters and digits only). Old rows carry trailing spaces, spaces
+-- after the year and stray underscores; without that rule the same student counts
+-- twice and the total drifts above the roster. Every submission maps to a roster
+-- entry once canonicalised, so this is a real head-count, not an approximation.
 --
 -- `student_rows` sits next to `students` so the dashboard can say "1,463 records,
 -- 4 duplicates" instead of looking wrong against the students page, which lists
@@ -30,15 +33,17 @@ RETURNS TABLE (
 LANGUAGE sql
 STABLE
 AS $$
-  SELECT (SELECT count(DISTINCT trim(reg_no)) FROM public.students),
+  SELECT (SELECT count(DISTINCT public.canonical_reg_no(reg_no)) FROM public.students),
          (SELECT count(*) FROM public.students),
          (SELECT count(*) FROM public.submissions),
          (SELECT count(*) FROM public.submissions WHERE submitted_at IS NOT NULL),
-         (SELECT count(DISTINCT trim(reg_no)) FROM public.submissions
+         (SELECT count(DISTINCT public.canonical_reg_no(reg_no)) FROM public.submissions
            WHERE submitted_at IS NOT NULL);
 $$;
 
 COMMENT ON FUNCTION public.dashboard_counts() IS
   'Roster size (people and records), answer sheets and distinct students who submitted.';
+
+
 
 GRANT EXECUTE ON FUNCTION public.dashboard_counts() TO anon, authenticated;
