@@ -2805,3 +2805,16 @@ whole notification layer.
   phone. Do not turn this into an access check.
 - The student's open thread re-reads every 30 s (skipped while the tab is
   hidden), because the teacher's answer must appear without a reload.
+
+### Marks are private until the teacher publishes them
+
+`exams.results_published` is the only switch that lets a student read a score.
+`/appeal` is not a side door to it:
+
+- the exam picker queries `published = true AND results_published = true`, so a
+  student can only complain about marks they are already allowed to see;
+- the score line is masked when the flag is false ("Matokeo bado hayajatangazwa");
+- `/admin/appeals` shows the flag on the open appeal with "Tangaza matokeo" /
+  "Ficha matokeo", so the teacher can publish the paper from the same screen
+  where they answer the appeal. That is the same flag `/results` and
+  `/admin/submissions` use — never invent a second one.

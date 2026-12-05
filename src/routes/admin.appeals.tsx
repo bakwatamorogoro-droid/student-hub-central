@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/lib/toast";
+import { confirmAction } from "@/lib/alerts";
 import { getDbStatus } from "@/lib/dbStatus";
 import { announceAppealsSeen } from "@/lib/appealNotifications";
 import {
@@ -15,6 +16,7 @@ import {
   postAppealMessage,
   reasonLabel,
   setAppealStatus,
+  setExamResultsPublished,
   unseenCount,
   type AppealMessage,
   type AppealRow,
@@ -39,7 +41,12 @@ export const Route = createFileRoute("/admin/appeals")({
 });
 
 type StudentInfo = { reg_no: string; full_name: string; phone: string | null };
-type ExamInfo = { id: string; title: string; test_number: number | null };
+type ExamInfo = {
+  id: string;
+  title: string;
+  test_number: number | null;
+  results_published: boolean;
+};
 
 const STATUS_TABS: { value: "all" | AppealStatus; label: string }[] = [
   { value: "all", label: "Zote" },
@@ -118,7 +125,7 @@ function Page() {
           .in("reg_no", Array.from(new Set(rows.map((r) => r.reg_no)))),
         supabase
           .from("exams")
-          .select("id, title, test_number")
+          .select("id, title, test_number, results_published")
           .in("id", Array.from(new Set(rows.map((r) => r.exam_id)))),
       ]);
       setMessages((msgs || []) as AppealMessage[]);
@@ -147,6 +154,29 @@ function Page() {
   );
 
   const current = appeals.find((a) => a.id === selected) || null;
+  const currentExam = current ? exams[current.exam_id] : undefined;
+
+  const toggleResults = async () => {
+    if (!current || !currentExam) return;
+    const publish = !currentExam.results_published;
+    if (
+      publish &&
+      !(await confirmAction(
+        "Tangaza matokeo ya mtihani huu?",
+        `${currentExam.title} — wanafunzi wote wataanza kuona alama zao.`,
+        "Ndiyo, tangaza",
+      ))
+    )
+      return;
+    const res = await setExamResultsPublished(current.exam_id, publish);
+    if (!res.ok) return toast.error(res.message || "Imeshindikana.");
+    setExams((prev) => ({
+      ...prev,
+      [current.exam_id]: { ...currentExam, results_published: publish },
+    }));
+    toast.success(publish ? "Matokeo yametangazwa." : "Matokeo yamefichwa.");
+  };
+
   const thread = useMemo(
     () => messages.filter((m) => m.appeal_id === selected),
     [messages, selected],
@@ -328,6 +358,27 @@ function Page() {
                     Ilirekodiwa {stamp(current.created_at)} — ni picha ya wakati mwanafunzi
                     alipowasilisha.
                   </p>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-50/70 px-3 py-2">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                      Matokeo kwa wanafunzi
+                    </p>
+                    <p className="text-sm font-semibold">
+                      {currentExam?.results_published
+                        ? "Yametangazwa — mwanafunzi anaona alama zake"
+                        : "Yamefichwa — mwanafunzi haoni alama hadi utangaze"}
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant={currentExam?.results_published ? "outline" : "default"}
+                    onClick={() => void toggleResults()}
+                    disabled={!currentExam}
+                  >
+                    {currentExam?.results_published ? "Ficha matokeo" : "Tangaza matokeo"}
+                  </Button>
                 </div>
 
                 <div>

@@ -67,6 +67,7 @@ type ExamRow = {
   created_at: string;
   end_time: string | null;
   published: boolean | null;
+  results_published: boolean;
 };
 
 type SubmissionRow = {
@@ -144,8 +145,10 @@ function AppealPage() {
         const [{ data: examRows }, { data: subRows }] = await Promise.all([
           supabase
             .from("exams")
-            .select("id, title, test_number, created_at, end_time, published")
+            .select("id, title, test_number, created_at, end_time, published, results_published")
             .eq("published", true)
+            // A student may only complain about marks they are allowed to see.
+            .eq("results_published", true)
             .order("created_at", { ascending: false })
             .limit(80),
           supabase
@@ -519,7 +522,9 @@ function AppealPage() {
                     <Label className="mb-2 block">1. Chagua mtihani</Label>
                     <div className="max-h-64 space-y-2 overflow-y-auto rounded-xl border border-border/60 p-2">
                       {exams.length === 0 && (
-                        <p className="p-3 text-sm text-muted-foreground">Hakuna mitihani bado.</p>
+                        <p className="p-3 text-sm text-muted-foreground">
+                          Hakuna mitihani iliyotangazwa bado.
+                        </p>
                       )}
                       {exams.map((e) => {
                         const sub = subs[e.id];
@@ -541,7 +546,9 @@ function AppealPage() {
                               {sub
                                 ? sub.score === null
                                   ? "Uliweka jibu · halijahakikiwa"
-                                  : `Alama zako: ${sub.score}/${sub.max_score ?? "?"}`
+                                  : e.results_published
+                                    ? `Alama zako: ${sub.score}/${sub.max_score ?? "?"}`
+                                    : "Matokeo bado hayajatangazwa"
                                 : "Hakuna rekodi yako ya mtihani huu"}
                               {hasLive ? " · Una malalamiko yanayoendelea" : ""}
                             </p>

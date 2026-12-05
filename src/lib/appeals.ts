@@ -225,6 +225,23 @@ export async function setAppealStatus(
   return { ok: true };
 }
 
+/**
+ * Results stay hidden from students until the teacher publishes them; an appeal
+ * is not a way to read a score early. The teacher decides when the paper goes
+ * public, from the appeal they are answering.
+ */
+export async function setExamResultsPublished(
+  examId: string,
+  published: boolean,
+): Promise<{ ok: boolean; message?: string }> {
+  const { error } = await (supabase as any)
+    .from("exams")
+    .update({ results_published: published })
+    .eq("id", examId);
+  if (error) return { ok: false, message: error.message };
+  return { ok: true };
+}
+
 export async function markSeen(appealId: string, role: "student" | "admin"): Promise<void> {
   const column = role === "admin" ? "admin_seen_at" : "student_seen_at";
   await (supabase as any)
