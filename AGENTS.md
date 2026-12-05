@@ -2864,6 +2864,22 @@ are, on `/results`:
   banner when the migration has not run (`revision_open` missing) instead of an
   empty list.
 
+### The marks dashboard counts the roll, not just the takers
+
+`MarksDashboard` (`/admin`) appears only once a paper has `results_published`,
+and reads three things: the published papers, every submission for them, and the
+student roll. That third read is what makes "Hawakufanya" honest — a student
+with no submission is counted against the students the paper was written for
+(`matchesAcademicTarget`), never against the takers, which would always say zero.
+
+- PostgREST returns at most 1000 rows per request; these papers carry ~1300
+  submissions and the roll is ~1460, so `fetchAll` pages with `.range()`. A
+  single un-paged query silently reports 1000 takers and zero absentees.
+- The split between bands is two thirds of the total (`marksOverview`), the same
+  line `/results` calls a pass: on 15 marks that is "10 – 15" and "0 – 9".
+- Submissions with no score yet are left out of the average and the bands, so the
+  band header counts scored papers, not submissions.
+
 ### An appeal lives for one day, then shuts itself
 
 Publishing marks starts a clock: `exams.results_published_at` is stamped by

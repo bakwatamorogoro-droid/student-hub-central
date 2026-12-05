@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LiveExamPanel } from "@/components/LiveExamPanel";
 import { LiveAttendanceCard } from "@/components/LiveAttendanceCard";
+import { MarksDashboard } from "@/components/MarksDashboard";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Users,
@@ -340,6 +341,8 @@ function Dash() {
           </Link>
         ))}
       </div>
+
+      <MarksDashboard />
 
       <Card className="border-rose-500/25 bg-gradient-to-br from-rose-500/8 to-transparent">
         <CardHeader className="pb-3">
