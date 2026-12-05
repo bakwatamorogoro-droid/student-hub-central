@@ -2774,7 +2774,15 @@ live in `src/lib/appealRules.ts` (pure, tested) rather than in either page.
 - **The student side needs Reg Namba + phone**, exactly like `/results`. Reg alone
   would let anyone who knows a classmate's number read their marks and their
   conversation. Do not "simplify" the gate to Reg only.
-- **`supabase/migrations/20261204120000_appeals.sql` must be run by hand** — the
-  sandbox has no `sbp_` token, so it cannot apply DDL. Until it runs, both pages
-  degrade to a plain message ("Kipengele cha malalamiko hakijawashwa…") instead of
-  throwing, and `/admin/appeals` prints the migration path in a banner.
+- **`supabase/migrations/20261204120000_appeals.sql` is applied in production**
+  (2026-12-05, via the Management API `POST /v1/projects/<ref>/database/query`
+  with an `sbp_` token the owner supplied). A fresh rebuild still has to run it.
+  Both pages degrade to a plain message ("Kipengele cha malalamiko hakijawashwa…")
+  rather than throwing when the table is absent, and `/admin/appeals` prints the
+  migration path in a banner.
+- **The whole loop was walked on the live site before this was called done**:
+  student filed for Test 1 → `finding` stored `Submission ipo: alama 14/15` with
+  6 answers → admin replied and resolved with a note → the student's page showed
+  the reply and the decision. The rows were deleted afterwards; both tables are
+  empty, and the appeal that created them was the test student
+  `MUM-2025-04-15495` (phone `0671850267`), so no real data was touched.
