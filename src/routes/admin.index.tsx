@@ -17,8 +17,11 @@ import {
   Sparkles,
   ArrowRight,
   GraduationCap,
+  ShieldQuestion,
 } from "lucide-react";
 import { formatEat } from "@/lib/time";
+import { Badge } from "@/components/ui/badge";
+import { STATUS_LABELS, listRecentAppeals, reasonLabel, type RecentAppeal } from "@/lib/appeals";
 import { useI18n } from "@/lib/i18n";
 import { listSessionSummaries, type SessionSummary } from "@/lib/attendance";
 
@@ -154,7 +157,9 @@ function Dash() {
     completed: 0,
     pendingRequests: 0,
     presentToday: 0,
+    pendingAppeals: 0,
   });
+  const [recentAppeals, setRecentAppeals] = useState<RecentAppeal[]>([]);
   const [exams, setExams] = useState<ExamRow[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
 
@@ -163,7 +168,7 @@ function Dash() {
       const now = new Date();
       const tzOffset = now.getTimezoneOffset() * 60000;
       const localDate = new Date(now.getTime() - tzOffset).toISOString().slice(0, 10);
-      const [s, e, sub, done, pending, examsRes, presentToday, sess] = await Promise.all([
+      const [s, e, sub, done, pending, examsRes, presentToday, sess, appeals] = await Promise.all([
         supabase.from("students").select("id", { count: "exact", head: true }),
         supabase.from("exams").select("id", { count: "exact", head: true }),
         supabase.from("submissions").select("id", { count: "exact", head: true }),
@@ -185,6 +190,10 @@ function Dash() {
           .select("id", { count: "exact", head: true })
           .eq("check_in_date", localDate),
         listSessionSummaries(),
+        supabase
+          .from("appeals")
+          .select("id", { count: "exact", head: true })
+          .in("status", ["open", "in_review"]),
       ]);
       setStats({
         students: s.count || 0,
@@ -193,7 +202,9 @@ function Dash() {
         completed: done.count || 0,
         pendingRequests: pending.count || 0,
         presentToday: presentToday.count || 0,
+        pendingAppeals: appeals.count || 0,
       });
+      setRecentAppeals(await listRecentAppeals(4));
       setExams((examsRes.data as ExamRow[]) || []);
       setSessions(sess);
     })();
@@ -237,6 +248,13 @@ function Dash() {
       value: stats.presentToday,
       Icon: ClipboardCheck,
       tone: "from-teal-500/20",
+    },
+    {
+      to: "/admin/appeals" as const,
+      label: "Malalamiko Yanayosubiri",
+      value: stats.pendingAppeals,
+      Icon: ShieldQuestion,
+      tone: "from-rose-500/15",
     },
     {
       to: "/admin/requests" as const,
@@ -310,6 +328,54 @@ function Dash() {
           </Link>
         ))}
       </div>
+
+      <Card className="border-rose-500/25 bg-gradient-to-br from-rose-500/8 to-transparent">
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <ShieldQuestion className="h-5 w-5 text-rose-600" />
+            Malalamiko ya Karibuni
+            {stats.pendingAppeals > 0 && (
+              <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                {stats.pendingAppeals} yanasubiri
+              </span>
+            )}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {recentAppeals.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Hakuna mwanafunzi aliyewasilisha malalamiko bado.
+            </p>
+          ) : (
+            recentAppeals.map((a) => (
+              <Link
+                key={a.id}
+                to="/admin/appeals"
+                className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/20 bg-background/60 px-3 py-2 transition-colors hover:border-rose-500/50"
+              >
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold">{a.student_name || a.reg_no}</div>
+                  <div className="truncate text-[11px] text-muted-foreground">
+                    {a.exam_label} · {reasonLabel(a.reason)}
+                  </div>
+                </div>
+                <Badge
+                  variant={a.status === "resolved" ? "default" : "secondary"}
+                  className="shrink-0 text-[10px]"
+                >
+                  {STATUS_LABELS[a.status]}
+                </Badge>
+              </Link>
+            ))
+          )}
+          <Link
+            to="/admin/appeals"
+            className="mt-2 inline-flex items-center gap-1 text-sm font-bold text-rose-700 hover:underline"
+          >
+            Fungua malalamiko yote <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="border-emerald-500/30 bg-gradient-to-br from-emerald-500/10 to-transparent">
@@ -394,7 +460,7 @@ function Dash() {
         </Card>
       </div>
 
-        <LiveExamPanel />
+      <LiveExamPanel />
 
       <Card>
         <CardHeader className="pb-3">

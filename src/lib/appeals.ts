@@ -140,6 +140,56 @@ export async function loadStudentAppeals(regNo: string): Promise<{
   return { appeals, messages: (msgs || []) as AppealMessage[] };
 }
 
+export type RecentAppeal = {
+  id: string;
+  reg_no: string;
+  student_name: string | null;
+  exam_label: string;
+  reason: string;
+  status: AppealStatus;
+  created_at: string;
+  finding: AppealRow["finding"];
+};
+
+/** The newest appeals, named, for the dashboard card. */
+export async function listRecentAppeals(limit = 4): Promise<RecentAppeal[]> {
+  const { data, error } = await (supabase as any)
+    .from("appeals")
+    .select(APPEAL_COLUMNS)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error || !data || data.length === 0) return [];
+
+  const rows = data as AppealRow[];
+  const regs = Array.from(new Set(rows.map((r) => r.reg_no)));
+  const examIds = Array.from(new Set(rows.map((r) => r.exam_id)));
+
+  const [{ data: people }, { data: papers }] = await Promise.all([
+    supabase.from("students").select("reg_no, full_name").in("reg_no", regs),
+    supabase.from("exams").select("id, title, test_number").in("id", examIds),
+  ]);
+
+  const nameByReg = new Map<string, string>();
+  for (const p of (people || []) as { reg_no: string; full_name: string | null }[]) {
+    if (p.full_name) nameByReg.set(p.reg_no.trim(), p.full_name);
+  }
+  const labelByExam = new Map<string, string>();
+  for (const e of (papers || []) as { id: string; title: string; test_number: number | null }[]) {
+    labelByExam.set(e.id, e.test_number ? `Test ${e.test_number} — ${e.title}` : e.title);
+  }
+
+  return rows.map((r) => ({
+    id: r.id,
+    reg_no: r.reg_no.trim(),
+    student_name: nameByReg.get(r.reg_no.trim()) ?? null,
+    exam_label: labelByExam.get(r.exam_id) ?? "Mtihani",
+    reason: r.reason,
+    status: r.status,
+    created_at: r.created_at,
+    finding: r.finding,
+  }));
+}
+
 export async function postAppealMessage(
   appealId: string,
   author: "student" | "admin",
