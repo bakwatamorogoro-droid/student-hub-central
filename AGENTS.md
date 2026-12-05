@@ -2147,6 +2147,15 @@ at `92dvh` (with a `vh` fallback), and the body is `flex min-h-0 flex-1
 overflow-y-auto` under a `shrink-0` header. Nested scrollers trap the wheel and a
 bare `vh` hides the footer behind the browser's own bars on a phone.
 
+The submit-confirm dialog ("Thibitisha Kutuma") was the exception, and it is the
+one dialog a student cannot avoid: `max-w-md` with no cap, so on a 320×568 phone
+the title and the "Ndiyo, tuma" button sat outside the screen with no way to
+scroll. It now uses the same shape. Two details are worth keeping: the checkbox
+inputs are `shrink-0` (a flex row squeezes them otherwise), and while the send
+button is disabled the footer names the box it is waiting for — on a small phone
+that box can be scrolled out of sight, and a disabled button with no reason reads
+as a broken button.
+
 **E-Learning lessons are a table, not a column trick.** `public.elessons`
 (`supabase/migrations/20261105120000_elessons.sql`) is the one place a lesson
 lives: the pasted link plus the provider, video id, embed URL and thumbnail the

@@ -43,7 +43,10 @@ const DialogContent = React.forwardRef<
       className={cn(
         // `duration-300` with a soft ease matches the sheet and popover, so every
         // overlay in the app opens at the same tempo.
-        "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-border/60 bg-card/95 p-6 shadow-[0_1px_2px_-1px_rgb(var(--shadow-tint)/0.18),0_40px_80px_-32px_rgb(var(--shadow-tint)/0.42)] backdrop-blur-xl duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:rounded-2xl",
+        // `w-full` on a phone made the sheet exactly as wide as the screen, so it
+        // touched both edges and lost its corners; `calc(100%-1.5rem)` keeps a
+        // margin at every width and still lets `max-w-*` cap it on a tablet.
+        "fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-1.5rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border border-border/60 bg-card/95 p-4 shadow-[0_1px_2px_-1px_rgb(var(--shadow-tint)/0.18),0_40px_80px_-32px_rgb(var(--shadow-tint)/0.42)] backdrop-blur-xl duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 sm:p-6",
         className,
       )}
       {...props}
