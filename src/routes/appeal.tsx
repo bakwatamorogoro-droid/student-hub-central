@@ -357,8 +357,9 @@ function AppealPage() {
         <div className="flex items-start gap-2.5 rounded-2xl border border-rose-300/60 bg-rose-50/70 px-4 py-3">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
           <p className="text-xs leading-relaxed text-rose-900">
-            <b>Angalizo:</b> malalamiko ni ya kurekebisha kosa la mfumo. Ukidanganya taarifa,
-            mhadhiri atafuta matokeo yako yote moja kwa moja.
+            <b>Angalizo:</b> kila malalamiko huchunguzwa na teknolojia ya mfumo, na mhadhiri
+            anathibitisha. Ukibainika umedanganya, unaweza kufutiwa matokeo yako — lengo ni kulinda
+            haki ya mtihani kwa wanafunzi wote.
           </p>
         </div>
 
@@ -777,13 +778,16 @@ function AppealPage() {
                   <StepTitle n={3} text="Wasilisha" />
                   <div className="mt-2 rounded-2xl border-2 border-rose-300/70 bg-rose-50/80 p-4">
                     <p className="flex items-center gap-2 text-sm font-bold text-rose-900">
-                      <AlertTriangle className="h-4 w-4 shrink-0" /> Angalizo: usidanganye
+                      <AlertTriangle className="h-4 w-4 shrink-0" /> Angalizo: malalamiko
+                      huchunguzwa
                     </p>
                     <p className="mt-1 text-xs leading-relaxed text-rose-900">
-                      Ukidanganya taarifa — ukisema umefanya mtihani ambao hukufanya, au ukigeuza
-                      ukweli kuhusu alama zako — mhadhiri atafuta matokeo yako <b>yote</b> moja kwa
-                      moja. Malalamiko ni kwa ajili ya kurekebisha kosa la mfumo, si kubadilisha
-                      alama.
+                      Mfumo unachunguza rekodi yako — muda wa kuwasilisha, mahudhurio, majibu
+                      uliyoweka na kile kitufe cha mtihani kiliona — kisha{" "}
+                      <b>mhadhiri anathibitisha</b> kabla ya uamuzi. Ukibainika umedanganya (mfano
+                      kusema umefanya mtihani ambao hukufanya, au kugeuza ukweli kuhusu alama zako),
+                      unaweza <b>kufutiwa matokeo yako</b>. Lengo si kukuadhibu: ni kulinda haki ya
+                      mtihani kwa kila mwanafunzi aliyefanya kwa uaminifu.
                     </p>
                     <label className="mt-3 flex cursor-pointer items-start gap-2 text-xs font-semibold text-rose-950">
                       <input
@@ -793,8 +797,8 @@ function AppealPage() {
                         onChange={(e) => setTruthConfirmed(e.target.checked)}
                       />
                       <span>
-                        Nakubali kwamba taarifa nilizoweka ni za kweli, na nikidanganya matokeo
-                        yangu yatafutwa.
+                        Nakubali kwamba taarifa nilizoweka ni za kweli, na nikibainika nimezungumza
+                        uongo naweza kufutiwa matokeo yangu.
                       </span>
                     </label>
                   </div>

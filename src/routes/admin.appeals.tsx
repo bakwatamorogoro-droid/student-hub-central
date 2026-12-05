@@ -609,7 +609,8 @@ function Page() {
                   <p className="mt-2 flex items-start gap-1.5 rounded-xl bg-rose-50 p-2 text-[11px] leading-relaxed text-rose-900">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>
-                      Mwanafunzi ameambiwa kwamba taarifa za uongo hufuta matokeo yake yote.
+                      Mfumo unawasilisha rekodi (muda, mahudhurio, majibu) na wewe ndiye
+                      unayethibitisha. Mwanafunzi ameambiwa kwamba uongo unaweza kumfutia matokeo.
                       Ukibaini uongo, kataa malalamiko na futa matokeo yake kwenye ukurasa wa
                       Mwanafunzi.
                     </span>

@@ -2810,9 +2810,12 @@ whole notification layer.
 
 Both sides of the feature say so, in the same words: the student must tick
 "Nakubali kwamba taarifa nilizoweka ni za kweli" before **Wasilisha** unlocks, and
-the warning above it states the consequence — a false claim means the lecturer
-deletes the student's results outright. The admin's decision panel repeats it so
-the person pressing "Imekataliwa" knows what the student was told.
+the warning above it states how a claim is checked — the system puts the record
+together (submission time, attendance, the answers stored, what the exam screen
+saw) and the lecturer confirms it — and what a false one costs: the results can be
+deleted. The stated reason is fairness to everyone who sat the paper honestly, not
+punishment. The admin's decision panel repeats the arrangement so the person
+pressing "Imekataliwa" knows what the student was told.
 
 The checkbox is not decoration: it is the record that the student was warned,
 and `truthConfirmed` resets after each filing so the next appeal is confirmed on
