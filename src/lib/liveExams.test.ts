@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { buildLiveExams, countAnswers, STALE_AFTER_SECONDS } from "./liveExams.ts";
+import {
+  ABANDONED_AFTER_SECONDS,
+  buildLiveExams,
+  countAnswers,
+  STALE_AFTER_SECONDS,
+} from "./liveExams.ts";
 
 const exams = [{ id: "e1", title: "Islamic Studies Test", duration_minutes: 60 }];
 const counts = new Map([["e1", 5]]);
@@ -199,4 +204,90 @@ test("a supplied answered_count is used and the blob is not needed", () => {
 test("a negative answered_count cannot be shown as progress", () => {
   const out = buildLiveExams(exams, [row({ answered_count: -4 })], counts);
   assert.equal(out[0].live[0].answeredCount, 0);
+});
+
+test("a paper silent for longer than the abandonment window is not live", () => {
+  // The whole point: a teacher reading "wanaandika sasa" must not be shown a
+  // phone that stopped beating yesterday evening.
+  const silent = row({
+    last_seen_at: new Date(Date.now() - (ABANDONED_AFTER_SECONDS + 60) * 1000).toISOString(),
+  });
+  const out = buildLiveExams(exams, [silent], counts);
+  assert.equal(out[0].live.length, 0);
+  assert.equal(out[0].abandoned.length, 1);
+  assert.equal(out[0].abandonedCount, 1);
+  // It still counts as started, so the progress bar keeps its denominator.
+  assert.equal(out[0].startedCount, 1);
+});
+
+test("a paper inside the abandonment window is still live", () => {
+  const recent = row({
+    last_seen_at: new Date(Date.now() - (ABANDONED_AFTER_SECONDS - 60) * 1000).toISOString(),
+  });
+  const out = buildLiveExams(exams, [recent], counts);
+  assert.equal(out[0].live.length, 1);
+  assert.equal(out[0].abandonedCount, 0);
+});
+
+test("a quiet but present paper is stale, not abandoned", () => {
+  const quiet = row({
+    last_seen_at: new Date(Date.now() - (STALE_AFTER_SECONDS + 10) * 1000).toISOString(),
+  });
+  const out = buildLiveExams(exams, [quiet], counts);
+  assert.equal(out[0].live.length, 1);
+  assert.equal(out[0].staleCount, 1);
+  assert.equal(out[0].abandonedCount, 0);
+});
+
+test("a closed window leaves nobody live, however fresh the heartbeat", () => {
+  const closed = [
+    { ...exams[0], start_time: "2026-12-01T08:00:00Z", end_time: "2026-12-01T10:00:00Z" },
+  ];
+  const fresh = row({ last_seen_at: new Date().toISOString() });
+  const out = buildLiveExams(closed, [fresh], counts, Date.now());
+  assert.equal(out[0].closed, true);
+  assert.equal(out[0].live.length, 0);
+  assert.equal(out[0].abandonedCount, 1);
+});
+
+test("an open window keeps a fresh paper live", () => {
+  const open = [
+    {
+      ...exams[0],
+      start_time: new Date(Date.now() - 3600_000).toISOString(),
+      end_time: new Date(Date.now() + 3600_000).toISOString(),
+    },
+  ];
+  const out = buildLiveExams(open, [row({ last_seen_at: new Date().toISOString() })], counts);
+  assert.equal(out[0].closed, false);
+  assert.equal(out[0].live.length, 1);
+});
+
+test("abandoned papers are ordered most recently seen first", () => {
+  const now = Date.now();
+  const old = row({
+    id: "s-old",
+    last_seen_at: new Date(now - 7200_000).toISOString(),
+  });
+  const recent = row({
+    id: "s-recent",
+    last_seen_at: new Date(now - 1200_000).toISOString(),
+  });
+  const out = buildLiveExams(exams, [old, recent], counts, now);
+  assert.deepEqual(
+    out[0].abandoned.map((s) => s.submissionId),
+    ["s-recent", "s-old"],
+  );
+});
+
+test("an abandoned paper does not count as outside the fence", () => {
+  // A student who left with their last fix outside must not inflate "nje ya eneo".
+  const fenced = [{ ...exams[0], area_mode: "radius", area_radius_m: 100 }];
+  const gone = row({
+    last_seen_at: new Date(Date.now() - 7200_000).toISOString(),
+    live_distance_m: 900,
+  });
+  const out = buildLiveExams(fenced, [gone], counts);
+  assert.equal(out[0].outsideCount, 0);
+  assert.equal(out[0].abandonedCount, 1);
 });
