@@ -2147,14 +2147,22 @@ at `92dvh` (with a `vh` fallback), and the body is `flex min-h-0 flex-1
 overflow-y-auto` under a `shrink-0` header. Nested scrollers trap the wheel and a
 bare `vh` hides the footer behind the browser's own bars on a phone.
 
-The submit-confirm dialog ("Thibitisha Kutuma") was the exception, and it is the
-one dialog a student cannot avoid: `max-w-md` with no cap, so on a 320×568 phone
-the title and the "Ndiyo, tuma" button sat outside the screen with no way to
-scroll. It now uses the same shape. Two details are worth keeping: the checkbox
-inputs are `shrink-0` (a flex row squeezes them otherwise), and while the send
-button is disabled the footer names the box it is waiting for — on a small phone
-that box can be scrolled out of sight, and a disabled button with no reason reads
-as a broken button.
+
+That rule is now the default rather than a class each dialog has to remember:
+`DialogContent` adds `dialog-fit-viewport` and `overflow-y-auto` itself, and skips
+the scroll when the caller passes its own `overflow-*` (a dialog with
+`overflow-hidden p-0` and an inner scroller keeps one scroll region, not two). A
+sheet taller than the screen used to hang off both ends with no way to reach the
+buttons — "Mtihani Mpya" on `/admin/exams` was one, on a 320×568 phone its
+"Hifadhi" was 1,100px below the fold and unreachable.
+
+The submit-confirm dialog ("Thibitisha Kutuma") needed more than the frame: on a
+320×568 phone the title and the "Ndiyo, tuma" button sat outside the screen with
+no way to scroll. It uses the header / scrolling body / pinned footer shape. Two
+details are worth keeping: the checkbox inputs are `shrink-0` (a flex row squeezes
+them otherwise), and while the send button is disabled the footer names the box it
+is waiting for — on a small phone that box can be scrolled out of sight, and a
+disabled button with no reason reads as a broken button.
 
 **E-Learning lessons are a table, not a column trick.** `public.elessons`
 (`supabase/migrations/20261105120000_elessons.sql`) is the one place a lesson
