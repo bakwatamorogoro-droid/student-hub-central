@@ -494,6 +494,173 @@
     background-repeat: no-repeat;
     animation: shimmer 1.8s linear infinite;
   }
+
+  /*
+   * The student's own card — the one place the app shows a person their record
+   * before a paper opens. It has one job and one second to do it: the student
+   * looks at it to answer "is this me?", so the colour is a single blue-to-green
+   * sweep that reads as "yours" rather than a grid of grey labels.
+   *
+   * The motion is two slow drifting blobs, not a rotating gradient. Anything
+   * fast enough to notice is also fast enough to pull the eye off the name.
+   */
+  .id-card {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    border-radius: var(--radius-2xl);
+    border: 1px solid rgb(var(--wash-1) / 0.32);
+    background:
+      radial-gradient(120% 130% at 0% 0%, rgb(var(--wash-1) / 0.2), transparent 62%),
+      radial-gradient(120% 130% at 100% 100%, rgb(var(--wash-2) / 0.22), transparent 64%),
+      linear-gradient(to bottom, var(--card), rgb(var(--glass-tint) / 0.9));
+    box-shadow: var(--shadow-soft), var(--shadow-edge);
+    padding: 1rem;
+    animation: id-card-in 520ms var(--ease-out-quint) both;
+  }
+
+  .id-card::before,
+  .id-card::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    width: 62%;
+    aspect-ratio: 1;
+    border-radius: 999px;
+    filter: blur(36px);
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  .id-card::before {
+    top: -34%;
+    left: -18%;
+    background: radial-gradient(circle, rgb(var(--wash-1) / 0.8), transparent 70%);
+    animation: id-drift-a 17s var(--ease-in-out-soft) infinite alternate;
+  }
+
+  .id-card::after {
+    right: -22%;
+    bottom: -40%;
+    background: radial-gradient(circle, rgb(var(--wash-2) / 0.75), transparent 70%);
+    animation: id-drift-b 21s var(--ease-in-out-soft) infinite alternate;
+  }
+
+  /* The initials disc, with a highlight that circles it once every few seconds. */
+  .id-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    height: 3.25rem;
+    width: 3.25rem;
+    flex: none;
+    border-radius: 999px;
+    font-family: var(--font-display);
+    font-size: 1.05rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    /* White in both themes: the disc is a dark-to-mid gradient either way. */
+    color: rgb(var(--glass-scrim-text));
+    background: conic-gradient(
+      from 140deg,
+      rgb(var(--wash-1)),
+      rgb(var(--wash-2)),
+      rgb(var(--wash-1))
+    );
+    box-shadow: 0 12px 26px -14px rgb(var(--shadow-brand) / 0.85);
+  }
+
+  .id-avatar::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+    border-radius: 999px;
+    background: conic-gradient(
+      from 0deg,
+      transparent 0 64%,
+      rgb(var(--wash-2) / 0.95) 80%,
+      transparent 94%
+    );
+    animation: id-orbit 4.6s linear infinite;
+    z-index: -1;
+  }
+
+  .id-chip {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    background: rgb(var(--glass-tint) / 0.72);
+    padding: 0.45rem 0.6rem;
+    animation: id-chip-in 460ms var(--ease-out-quint) both;
+  }
+
+  .id-chip > * {
+    min-width: 0;
+  }
+
+  .id-chip:nth-child(2) {
+    animation-delay: 45ms;
+  }
+  .id-chip:nth-child(3) {
+    animation-delay: 90ms;
+  }
+  .id-chip:nth-child(4) {
+    animation-delay: 135ms;
+  }
+  .id-chip:nth-child(5) {
+    animation-delay: 180ms;
+  }
+  .id-chip:nth-child(6) {
+    animation-delay: 225ms;
+  }
+}
+
+@keyframes id-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes id-drift-a {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    transform: translate3d(16%, 12%, 0) scale(1.18);
+  }
+}
+
+@keyframes id-drift-b {
+  from {
+    transform: translate3d(0, 0, 0) scale(1.06);
+  }
+  to {
+    transform: translate3d(-14%, -10%, 0) scale(0.94);
+  }
+}
+
+@keyframes id-orbit {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@keyframes id-chip-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 @keyframes fade-in {

@@ -35,6 +35,8 @@ import {
   Loader2,
 } from "lucide-react";
 import { RichTextEditor } from "@/components/RichTextEditor";
+import { StudentIdentityCard } from "@/components/StudentIdentityCard";
+import { phoneDigitsForSearch } from "@/lib/studentLookup";
 import {
   Dialog,
   DialogContent,
@@ -255,7 +257,18 @@ function ExamPage() {
       // "everyone starts at once" is the one moment that matters: ten thousand
       // students each waiting four round trips in a row is four times the queue
       // for the same four answers.
-      const studentReq = supabase.from("students").select("*").ilike("reg_no", reg).maybeSingle();
+      // Usually a Reg Namba, but a student who identified by phone keeps that
+      // value here too — both spellings are accepted rather than sending them
+      // back to register.
+      const phoneKey = phoneDigitsForSearch(reg);
+      const studentReq = (
+        phoneKey
+          ? supabase
+              .from("students")
+              .select("*")
+              .or(`reg_no.ilike.${reg},phone.ilike.%${phoneKey}%`)
+          : supabase.from("students").select("*").ilike("reg_no", reg)
+      ).maybeSingle();
       const examReq = supabase.from("exams").select("*").eq("id", examId).maybeSingle();
       const areaReq = loadArea();
       const questionsReq = supabase
@@ -1447,6 +1460,8 @@ function ExamPage() {
               </div>
             </div>
           </div>
+
+          <StudentIdentityCard student={student} />
 
           <Card>
             <CardHeader className="pb-3">

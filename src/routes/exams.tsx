@@ -7,16 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { getDeviceId } from "@/lib/device-id";
-import {
-  User,
-  GraduationCap,
-  Phone,
-  CheckCircle2,
-  FileSearch,
-  WifiOff,
-  FilterX,
-  RefreshCw,
-} from "lucide-react";
+import { User, FileSearch, WifiOff, FilterX, RefreshCw } from "lucide-react";
 import { toast } from "@/lib/toast";
 import {
   Select,
@@ -26,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ExamHero, BigSystemTitle } from "@/components/ExamHero";
+import { StudentIdentityCard } from "@/components/StudentIdentityCard";
 
 import { findStudentsByQuery } from "@/lib/studentSearch";
 import { courseFromRow, courseLabel } from "@/lib/examBuilder";
@@ -187,7 +179,7 @@ function ExamsPage() {
               <Input
                 value={regInput}
                 onChange={(e) => setRegInput(e.target.value.toUpperCase())}
-                placeholder="Ingiza Reg Namba au jina (mfano: jina la mwisho)"
+                placeholder="Reg Namba, namba ya simu au jina"
                 className="flex-1"
                 onKeyDown={(e) => {
                   if (e.key === "Enter") lookup(regInput);
@@ -205,37 +197,7 @@ function ExamsPage() {
                 </Link>
               </p>
             )}
-            {student && (
-              <div className="mt-4 p-3 rounded-lg bg-primary/5 border border-primary/20 grid sm:grid-cols-2 gap-2 text-sm">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 text-primary" />
-                  <span className="font-bold">{student.full_name}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Phone className="h-4 w-4" /> {student.phone || "-"}
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Reg:</span> {student.reg_no}
-                </div>
-                <div className="flex items-center gap-2">
-                  <GraduationCap className="h-4 w-4" /> {student.course || student.student_group}
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Semina:</span> {student.semina}
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Group:</span> {student.student_group}
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Mwaka:</span>{" "}
-                  {student.study_year ? `Mwaka wa ${student.study_year}` : "Haujawekwa"}
-                </div>
-                <div>
-                  <span className="text-muted-foreground">Kitaaluma:</span>{" "}
-                  {student.academic_year || "Haujawekwa"}
-                </div>
-              </div>
-            )}
+            {student && <StudentIdentityCard student={student} className="mt-4" />}
             {matches.length > 0 && (
               <StudentMatchesPicker
                 matches={matches}

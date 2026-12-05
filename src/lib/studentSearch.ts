@@ -1,11 +1,12 @@
 import { supabase } from "@/integrations/supabase/client";
-import { regNoSerial, sameRegNo } from "@/lib/regNo";
+import { pickExactMatches, searchFilters } from "@/lib/studentLookup";
 
 /**
  * Flexible student lookup that supports:
  *  - exact Reg Namba (e.g. "MUM2025-04-14106")
  *  - partial Reg Namba (last digits)
  *  - first name / last name / any name token
+ *  - a phone number in any spelling (0781 535 530, +255781535530, 781535530)
  *
  * The imported cohort stores Reg Namba with trailing spaces ("MUM2025-04-14106 "),
  * so a plain `.ilike(reg_no, value)` never matches. The value is trimmed, matched
@@ -17,28 +18,17 @@ import { regNoSerial, sameRegNo } from "@/lib/regNo";
 export async function findStudentsByQuery(q: string): Promise<any[]> {
   const term = q.trim();
   if (!term) return [];
-  const upper = term.toUpperCase();
 
-  // PostgREST treats commas, parens and percent signs as filter syntax.
-  const safe = upper.replace(/[%,()]/g, " ").trim();
-  if (!safe) return [];
-
-  // A full Reg Namba is searched by its serial, because the stored row may spell
-  // the rest differently (`MUM2025-04-14106 ` or `MUM2025 -04-14106`).
-  const regKey = regNoSerial(upper) ?? safe;
+  const filters = searchFilters(term);
+  if (filters.length === 0) return [];
 
   const { data, error } = await supabase
     .from("students")
     .select("*")
-    .or(`reg_no.ilike.%${regKey}%,full_name.ilike.%${safe}%`)
+    .or(filters.join(","))
     .order("full_name")
     .limit(200);
   if (error) return [];
 
-  const rows = (data || []) as any[];
-  // A canonical exact match wins outright, so the student is not asked to pick
-  // themselves out of a list when they typed their full Reg Namba.
-  const exact = rows.filter((r: any) => sameRegNo(r.reg_no, term));
-  if (exact.length > 0) return exact;
-  return rows;
+  return pickExactMatches((data || []) as Array<{ reg_no?: string | null }>, term);
 }
