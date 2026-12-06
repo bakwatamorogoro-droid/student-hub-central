@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { latestStudentAppealNote, type StudentAppealNote } from "@/lib/appealNotifications";
 import { timeAgo } from "@/lib/appealView";
@@ -493,7 +493,7 @@ function ResultsPage() {
                       </div>
                     </div>
                     {r.exams.revision_open && revision.length > 0 && (
-                      <details className="mt-3 border-t pt-3">
+                      <RevisionBlock>
                         <summary className="cursor-pointer text-sm font-bold text-primary">
                           Marudio: majibu ya mwalimu
                         </summary>
@@ -513,7 +513,7 @@ function ResultsPage() {
                             </li>
                           ))}
                         </ol>
-                      </details>
+                      </RevisionBlock>
                     )}
                   </CardContent>
                 </Card>
@@ -666,5 +666,23 @@ function ScoreRing({ pct }: { pct: number }) {
         </span>
       </div>
     </div>
+  );
+}
+
+/**
+ * The teacher's answer key opens by default so the student sees it without
+ * hunting for a control, and stays closed once they close it: a plain `open`
+ * attribute would be re-applied on the next render and pop it back open.
+ */
+function RevisionBlock({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <details
+      open={open}
+      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+      className="mt-3 border-t pt-3"
+    >
+      {children}
+    </details>
   );
 }

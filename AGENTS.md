@@ -2940,11 +2940,12 @@ publishes the marks.
   the teacher's stored answer only. The owner's rule is understanding, not
   memorising the paper, so the copy says so.
 - `/results` reads `revision_open` too. When it is true, each result card carries
-  a collapsed **Marudio: majibu ya mwalimu** section under the mark: every
+  an expanded **Marudio: majibu ya mwalimu** section under the mark: every
   question the teacher has answered, with that stored answer. It is the teacher's
   key only — a question with no stored `correct_answer` is left out rather than
   filled from the bank, and the student's own answers and any right/wrong count
-  are still never shown.
+  are still never shown. The section is a `<details open>` so the student sees it
+  without hunting for a button, and can collapse it.
 - `/results` is deliberately minimal: each published paper is a card with its
   title, `score / max_score` and percentage. No date, no "Sahihi / Makosa / Jumla
   maswali" chips, no "FELI / FAULU" label, and no view of the student's own
