@@ -17,6 +17,7 @@ import {
 } from "@/lib/studentAccount";
 import { getStudentToken, setStudentToken, clearStudentToken } from "@/lib/student-session";
 import {
+  ArrowRight,
   CalendarCheck,
   Copy,
   GraduationCap,
@@ -29,6 +30,7 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Trophy,
 } from "lucide-react";
 import { toast } from "@/lib/toast";
 
@@ -275,6 +277,24 @@ function Page() {
             <Button asChild>
               <Link to="/attendance">
                 <QrCode className="h-4 w-4" /> Nenda Mahudhurio
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card className="border-2 border-emerald-500/25 bg-gradient-to-br from-emerald-500/10 via-card to-secondary/10">
+          <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
+            <div className="min-w-0">
+              <p className="flex items-center gap-2 font-bold">
+                <Trophy className="h-4 w-4 text-emerald-600" /> Matokeo ya Sasa
+              </p>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                Ona alama zako na asilimia kwa karatasi zilizotangazwa.
+              </p>
+            </div>
+            <Button asChild variant="outline">
+              <Link to="/results">
+                <ArrowRight className="h-4 w-4" /> Nenda Matokeo
               </Link>
             </Button>
           </CardContent>

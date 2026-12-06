@@ -870,7 +870,7 @@ The lesson generalises: **a missing column must degrade a feature, never disable
 user depends on.** Prefer `retryRowsWithoutMissingColumns` over sending a column that may not
 exist, and give every optional column a fallback read.
 
-### A `42703` says a column is missing, not *which* one
+### A `42703` says a column is missing, not _which_ one
 
 The live panel's column-dropping loop read `error.code === "42703"` as "yes, the column I asked
 about is missing" — for whatever column it asked about. Production is missing only
@@ -885,7 +885,7 @@ poll repeated those seven rejected requests.
 (`PGRST200`) separate. `liveExamsApi` caches what it has proven absent in `knownMissing`, so a
 missing column costs one rejected request per page load, not one per poll.
 
-The lesson: **never infer *which* column from the error code alone.** Parse the message, or drop
+The lesson: **never infer _which_ column from the error code alone.** Parse the message, or drop
 nothing.
 
 ### "Live" means a heartbeat, not a null `submitted_at`
@@ -2147,7 +2147,6 @@ at `92dvh` (with a `vh` fallback), and the body is `flex min-h-0 flex-1
 overflow-y-auto` under a `shrink-0` header. Nested scrollers trap the wheel and a
 bare `vh` hides the footer behind the browser's own bars on a phone.
 
-
 That rule is now the default rather than a class each dialog has to remember:
 `DialogContent` adds `dialog-fit-viewport` and `overflow-y-auto` itself, and skips
 the scroll when the caller passes its own `overflow-*` (a dialog with
@@ -2799,7 +2798,7 @@ whole notification layer.
 - The event is dispatched from `markSeen(...).then(announceAppealsSeen)` on the
   two pages, which is what makes the badge go away the moment the thread is
   opened instead of up to a minute later.
-- The badge is a *hint*, never a guarantee. It is keyed on `student_reg` in
+- The badge is a _hint_, never a guarantee. It is keyed on `student_reg` in
   localStorage, so a student who has never identified themselves on this device
   sees no number — they still find their appeal on `/appeal` after Reg Namba +
   phone. Do not turn this into an access check.
@@ -2883,7 +2882,7 @@ with no submission is counted against the students the paper was written for
   (`bandCuts`), the same line `/results` calls a pass: on 15 marks that is
   "10 – 15", "5 – 9" and "0 – 4". The same three bands are repeated per student
   group (`byGroup`), with the group taken from the roll — `normalizeGroup` folds
-  "GROUP  7", "group 7" and "G7" into one row, because the real data has all
+  "GROUP 7", "group 7" and "G7" into one row, because the real data has all
   three spellings.
 - Submissions with no score yet are left out of the average and the bands, so the
   band header counts scored papers, not submissions.
@@ -2924,6 +2923,16 @@ publishes the marks.
   `results_published` is true, and carries one switch per paper: "Alama
   zinaonekana". It also shows the taker count and the 24-hour appeal deadline.
   There is no revision switch in the UI.
+- Each paper also has a **Majibu sahihi** button that opens
+  `TeacherRevisionDialog` (`src/components/`): every question, its options with the
+  correct ones ticked, the stored `correct_answer`, and for a written answer with
+  no stored answer the knowledge bank's model answer plus its key points. The
+  dialog is on the admin route only; the student page never imports it. Its label
+  says which layer produced the answer, so a bank model answer is never passed off
+  as the teacher's own.
+- The teacher's answer sheet exists so the teacher can explain _why_ an answer is
+  right. It is not a student revision page: the owner's rule is understanding, not
+  memorising the paper.
 - `/results` is deliberately minimal: each published paper is a card with its
   title, `score / max_score` and percentage. No date, no "Sahihi / Makosa / Jumla
   maswali" chips, no "FELI / FAULU" label, no per-question review. The total card

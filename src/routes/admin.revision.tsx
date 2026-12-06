@@ -9,7 +9,21 @@ import { toast } from "@/lib/toast";
 import { confirmAction } from "@/lib/alerts";
 import { setExamResultsPublished } from "@/lib/appeals";
 import { loadTakerCounts, type TakerCounts } from "@/lib/takerCounts";
-import { Eye, EyeOff, FileText, Loader2, RefreshCw, Search, Timer, Users } from "lucide-react";
+import {
+  TeacherRevisionDialog,
+  type TeacherRevisionExam,
+} from "@/components/TeacherRevisionDialog";
+import {
+  BookOpenCheck,
+  Eye,
+  EyeOff,
+  FileText,
+  Loader2,
+  RefreshCw,
+  Search,
+  Timer,
+  Users,
+} from "lucide-react";
 
 export const Route = createFileRoute("/admin/revision")({
   component: Page,
@@ -34,6 +48,7 @@ function Page() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [answersExam, setAnswersExam] = useState<TeacherRevisionExam | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -114,12 +129,15 @@ function Page() {
         <div className="relative flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-primary">
-              Matokeo
+              Matokeo na Marudio
             </span>
-            <h1 className="mt-3 text-2xl font-black tracking-tight md:text-3xl">Matokeo</h1>
+            <h1 className="mt-3 text-2xl font-black tracking-tight md:text-3xl">
+              Matokeo na Marudio
+            </h1>
             <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-              Tangaza au ficha alama za kila karatasi. Mwanafunzi anaona alama tu — hakuna maswali
-              wala majibu.
+              Tangaza alama, kisha fungua <b>Majibu sahihi</b> ya mwalimu kwa kila karatasi.
+              Mwanafunzi anaona alama na asilimia tu; majibu ni ya mwalimu pekee, kwa kueleza
+              darasani — si kukariri.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 md:shrink-0">
@@ -189,6 +207,20 @@ function Page() {
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 md:justify-end">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5"
+                    onClick={() =>
+                      setAnswersExam({
+                        id: exam.id,
+                        title: exam.title,
+                        test_number: exam.test_number,
+                      })
+                    }
+                  >
+                    <BookOpenCheck className="h-4 w-4" /> Majibu sahihi
+                  </Button>
                   <label className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs font-semibold">
                     {exam.results_published ? (
                       <Eye className="h-3.5 w-3.5 text-sky-600" />
@@ -210,9 +242,17 @@ function Page() {
       )}
 
       <p className="px-1 text-xs text-muted-foreground">
-        Ukurasa huu unatangaza alama pekee. Mwanafunzi haoni maswali wala majibu; anabonyeza jina la
-        karatasi kwenye Matokeo na kuona alama alizopata.
+        Alama ndizo mwanafunzi anazoona. <b>Majibu sahihi</b> ni ya mwalimu pekee: tumia kueleza
+        jinsi jibu linavyopatikana, ili mwanafunzi aelewe badala ya kukariri.
       </p>
+
+      <TeacherRevisionDialog
+        exam={answersExam}
+        open={!!answersExam}
+        onOpenChange={(open) => {
+          if (!open) setAnswersExam(null);
+        }}
+      />
     </div>
   );
 }
