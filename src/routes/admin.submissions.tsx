@@ -26,6 +26,7 @@ import {
   Pencil,
   CheckCircle2,
   ShieldCheck,
+  BookOpenCheck,
 } from "lucide-react";
 import {
   Dialog,
@@ -40,6 +41,10 @@ import { resultRows } from "@/lib/resultRows";
 import { testLabel } from "@/lib/examCatalog";
 import { resultCsv, resultDocxBlob, resultPdf, resultXlsx } from "@/lib/resultExports";
 import { setExamResultsPublished } from "@/lib/appeals";
+import {
+  TeacherRevisionDialog,
+  type TeacherRevisionExam,
+} from "@/components/TeacherRevisionDialog";
 
 export const Route = createFileRoute("/admin/submissions")({ component: Page });
 
@@ -52,6 +57,7 @@ function Page() {
   const [editScores, setEditScores] = useState<Record<string, number>>({});
   const [editTotal, setEditTotal] = useState<number>(0);
   const [questions, setQuestions] = useState<any[]>([]);
+  const [answersExam, setAnswersExam] = useState<TeacherRevisionExam | null>(null);
 
   const reload = () => {
     if (!examId) return;
@@ -313,6 +319,20 @@ function Page() {
                       <Eye className="h-4 w-4" /> Publish Matokeo
                     </>
                   )}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    current &&
+                    setAnswersExam({
+                      id: current.id,
+                      title: current.title,
+                      test_number: current.test_number ?? null,
+                    })
+                  }
+                  className="gap-1"
+                >
+                  <BookOpenCheck className="h-4 w-4" /> Majibu sahihi
                 </Button>
               </>
             )}
@@ -708,6 +728,14 @@ function Page() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <TeacherRevisionDialog
+        exam={answersExam}
+        open={!!answersExam}
+        onOpenChange={(open) => {
+          if (!open) setAnswersExam(null);
+        }}
+      />
     </div>
   );
 }

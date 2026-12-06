@@ -2927,7 +2927,9 @@ publishes the marks.
   `TeacherRevisionDialog` (`src/components/`): every question, its options with the
   correct ones ticked, the stored `correct_answer`, and for a written answer with
   no stored answer the knowledge bank's model answer plus its key points. The
-  dialog is on the admin route only; the student page never imports it. Its label
+  button is on `/admin/revision` **and** `/admin/submissions` — the two screens
+  where the teacher looks at results — so the answer sheet is one click from the
+  marks. It is not on `/results`; the student page never imports it. Its label
   says which layer produced the answer, so a bank model answer is never passed off
   as the teacher's own.
 - The teacher's answer sheet exists so the teacher can explain _why_ an answer is
