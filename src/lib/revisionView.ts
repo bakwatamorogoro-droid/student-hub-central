@@ -32,13 +32,15 @@ const time = (iso: string | null | undefined) => {
 };
 
 /**
- * The three flags that move together when a teacher publishes or hides a paper.
+ * The flags that move together when a teacher publishes or hides a paper.
  *
  * `results_published` says the mark may be seen; `revision_open` is the older
  * companion flag. The student page reads only the first, but the two are written
  * together so a future revision view cannot inherit a half-published row.
  * `results_published_at` starts the 24-hour appeal clock, so hiding clears it
- * and republishing stamps a fresh day.
+ * and republishing stamps a fresh day. `assignment_mode` is the free text column
+ * reused as the per-paper appeal-window marker; publishing or hiding always
+ * closes it, so appeals are opt-in rather than a side effect of publishing.
  *
  * Every writer must use this patch. When one screen published only
  * `results_published`, the flags drifted apart and the admin screens disagreed
@@ -49,6 +51,7 @@ export function publishPatch(published: boolean, now = new Date().toISOString())
     results_published: published,
     results_published_at: published ? now : null,
     revision_open: published,
+    assignment_mode: null,
   };
 }
 

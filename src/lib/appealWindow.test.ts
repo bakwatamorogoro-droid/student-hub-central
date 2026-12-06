@@ -40,11 +40,25 @@ test("it stays shut afterwards", () => {
   assert.equal(appealWindow(PUBLISHED, at("2026-12-09T08:00:00.000Z")).open, false);
 });
 
-test("a paper with no publish time keeps its window open", () => {
+test("a paper with no publish time has no open window", () => {
   const w = appealWindow(null, at("2026-12-09T08:00:00.000Z"));
-  assert.equal(w.open, true);
+  assert.equal(w.open, false);
+  assert.equal(w.state, "not_opened");
   assert.equal(w.deadline, null);
-  assert.equal(appealWindow("not a date", Date.now()).open, true);
+  assert.equal(appealWindow("not a date", Date.now()).open, false);
+  assert.equal(appealWindow("not a date", Date.now()).state, "not_opened");
+});
+
+test("the state tells an expired window from one never opened", () => {
+  assert.equal(appealWindow(PUBLISHED, at("2026-12-05T08:00:00.000Z")).state, "open");
+  assert.equal(appealWindow(PUBLISHED, at("2026-12-06T08:00:00.000Z")).state, "closed");
+});
+
+test("the teacher's switch keeps the window shut even with a fresh timestamp", () => {
+  const w = appealWindow(PUBLISHED, at("2026-12-05T08:00:00.000Z"), false);
+  assert.equal(w.open, false);
+  assert.equal(w.state, "not_opened");
+  assert.equal(w.deadline, null);
 });
 
 test("the label shows days only when a day is still left", () => {

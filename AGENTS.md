@@ -2887,35 +2887,55 @@ with no submission is counted against the students the paper was written for
 - Submissions with no score yet are left out of the average and the bands, so the
   band header counts scored papers, not submissions.
 
-### An appeal lives for one day, then shuts itself
+### The appeal window is opened by the teacher, then runs for one day
 
-Publishing marks starts a clock: `exams.results_published_at` is stamped by
-`setExamResultsPublished`, and appeals close 24 hours later — no cron, no
-teacher action. `appealWindow` (`src/lib/appealWindow.ts`) is the single source
-of that arithmetic; the page ticks it once a second and the tests pin its edges
-(exactly 24h = closed, missing publish time = open).
+`exams.assignment_mode` is the free text column reused as the per-paper appeal
+marker (`"appeals_open"`); it is otherwise unused in this app. The teacher opens
+the window with the **Rufaa** switch on `/admin/submissions`. `setAppealWindow`
+writes the marker and re-stamps `results_published_at`, which is the clock the
+database trigger reads, so a paper published days earlier still gets a real
+twenty-four hours. Publishing or hiding results clears the marker
+(`publishPatch` writes `assignment_mode: null`), so appeals never open as a side
+effect of publishing.
 
-- `/appeal` shows the countdown above the paper list (Siku/Saa/Dakika/Sekunde),
-  a "Muda umekwisha" chip on each expired paper, and disables both the row and
-  the submit button once the day is over. Answers already given stay readable.
+`appealWindow` (`src/lib/appealWindow.ts`) is the single source of the
+arithmetic: the teacher's switch must be on, and the clock must not have run out.
+A missing timestamp is `not_opened`, not open. The page ticks it once a second
+and the tests pin its edges (exactly 24h = closed, switch off = not opened).
+
+- `/appeal` renders the new-appeal form only when at least one paper is open.
+  When none is, the "Malalamiko mapya" card carries only **"Rufaa imefungwa"**
+  and "Dirisha la rufaa kwa ajili ya mtihani halijafunguliwa, au muda wake
+  umekwisha." The exam list, reason picker and submit button are not rendered.
+- When at least one paper is open, only those papers are listed. A closed paper
+  is not a disabled row; it is absent.
+- Answers already given stay readable in "Malalamiko yako" while the form is shut.
 - The database enforces the same deadline with the `appeals_within_window`
   trigger (`20261207093000_appeal_window.sql`), so a student cannot file by
-  calling the API directly. Hiding and republishing marks gives a fresh day.
-- A paper published before the column existed has no start time; the window is
-  then treated as open rather than punishing the student for our missing data.
+  calling the API directly. Hiding and republishing marks gives a fresh day;
+  opening the appeal window re-stamps the clock as well.
+- `supabase/migrations/20261208090000_appeals_manual_window.sql` makes the
+  database require the same `assignment_mode = 'appeals_open'` marker. The page
+  works without it (opening the window re-stamps `results_published_at`), so it
+  is a hard-gate migration, not a prerequisite.
+- The exam query filters on `results_published` only. A paper is usually closed
+  (`published = false`) once the sitting is over, which is exactly when its marks
+  are published; filtering on `published` too hid every finished paper.
 
 ### Publishing a paper shows the marks, and opens the teacher's answer key
 
-`setExamResultsPublished` writes `results_published`, `results_published_at` and
-`revision_open` together so the flags cannot drift. Publishing a paper therefore
-sends the marks **and** opens the answer key. The teacher can close the key
-without hiding the marks: the **Marudio (majibu)** switch on `/admin/submissions`
-writes only `revision_open`.
+`setExamResultsPublished` writes `results_published`, `results_published_at`,
+`revision_open` and `assignment_mode` together so the flags cannot drift.
+Publishing a paper therefore sends the marks **and** opens the answer key, while
+closing the appeal window. The teacher can close the key without hiding the
+marks: the **Marudio (majibu)** switch on `/admin/submissions` writes only
+`revision_open`. The **Rufaa** switch next to it opens the appeal window for a
+fresh 24 hours and is disabled until the marks are published.
 
 **Every publish path must use it.** `/admin/submissions` used to write only
 `results_published`, so a teacher who published from there sent the marks out
-while `/admin/revision` showed a stale revision switch. The three-field patch now
-lives in `publishPatch` (`src/lib/revisionView.ts`), is unit-tested, and is the
+while `/admin/revision` showed a stale revision switch. The patch now lives in
+`publishPatch` (`src/lib/revisionView.ts`), is unit-tested, and is the
 only writer; `setExamResultsPublished` also runs it through
 `retryWithoutMissingColumns`, so a database without `revision_open` still
 publishes the marks.

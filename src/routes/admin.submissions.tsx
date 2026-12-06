@@ -26,6 +26,7 @@ import {
   Pencil,
   CheckCircle2,
   ShieldCheck,
+  ShieldQuestion,
   BookOpenCheck,
 } from "lucide-react";
 import {
@@ -41,7 +42,7 @@ import { saveAs } from "file-saver";
 import { resultRows } from "@/lib/resultRows";
 import { testLabel } from "@/lib/examCatalog";
 import { resultCsv, resultDocxBlob, resultPdf, resultXlsx } from "@/lib/resultExports";
-import { setExamResultsPublished } from "@/lib/appeals";
+import { APPEALS_OPEN, setAppealWindow, setExamResultsPublished } from "@/lib/appeals";
 import { setRevisionOpen } from "@/lib/revision";
 import {
   TeacherRevisionDialog,
@@ -187,7 +188,9 @@ function Page() {
     const res = await setExamResultsPublished(examId, publish);
     if (!res.ok) return toast.error(res.message || "Imeshindikana kubadilisha matokeo.");
     toast.success(
-      publish ? "Matokeo yamepublishiwa — marudio yamefunguliwa" : "Matokeo yamefichwa",
+      publish
+        ? "Matokeo yamepublishiwa — marudio yamefunguliwa. Wasilisha 'Rufaa' kufungua malalamiko."
+        : "Matokeo yamefichwa — dirisha la rufaa limefungwa",
     );
     setExams(
       exams.map((e) =>
@@ -199,6 +202,7 @@ function Page() {
               results_published: publish,
               revision_open: publish,
               results_published_at: publish ? new Date().toISOString() : null,
+              assignment_mode: null,
             }
           : e,
       ),
@@ -214,6 +218,32 @@ function Page() {
       open
         ? "Marudio yamefunguliwa — mwanafunzi anaona majibu ya mwalimu"
         : "Marudio yamefungwa — mwanafunzi haoni majibu",
+    );
+  };
+
+  const toggleAppeals = async (open: boolean) => {
+    if (!current) return;
+    if (open && !current.results_published) {
+      return toast.error("Tangaza matokeo kwanza kabla ya kufungua rufaa.");
+    }
+    const res = await setAppealWindow(examId, open);
+    if (res === null) return toast.error("Imeshindikana kubadilisha dirisha la rufaa.");
+    const now = new Date().toISOString();
+    setExams(
+      exams.map((e) =>
+        e.id === examId
+          ? {
+              ...e,
+              assignment_mode: open ? APPEALS_OPEN : null,
+              results_published_at: open ? now : e.results_published_at,
+            }
+          : e,
+      ),
+    );
+    toast.success(
+      open
+        ? "Dirisha la rufaa limefunguliwa — mwanafunzi anaweza kuwasilisha malalamiko kwa saa 24"
+        : "Dirisha la rufaa limefungwa — mwanafunzi hawezi kuwasilisha malalamiko mapya",
     );
   };
 
@@ -355,6 +385,16 @@ function Page() {
                     aria-label="Marudio (majibu)"
                     checked={!!current?.revision_open}
                     onCheckedChange={(v) => void toggleRevision(v)}
+                  />
+                </div>
+                <div className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs font-semibold">
+                  <ShieldQuestion className="h-3.5 w-3.5 text-amber-600" />
+                  <span>Rufaa</span>
+                  <Switch
+                    aria-label="Dirisha la rufaa"
+                    checked={current?.assignment_mode === APPEALS_OPEN}
+                    disabled={!current?.results_published}
+                    onCheckedChange={(v) => void toggleAppeals(v)}
                   />
                 </div>
               </>

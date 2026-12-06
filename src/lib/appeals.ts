@@ -253,6 +253,24 @@ export async function setExamResultsPublished(
   return { ok: true };
 }
 
+/** Marker in `exams.assignment_mode`, which is otherwise unused in this app. */
+export const APPEALS_OPEN = "appeals_open";
+
+/**
+ * Opens or closes the per-paper appeal window.
+ *
+ * Opening re-stamps `results_published_at`, the clock the database trigger
+ * reads, so a paper published days ago still gets a real twenty-four hours.
+ * Closing only clears the marker; the page hides the form either way.
+ */
+export async function setAppealWindow(examId: string, open: boolean): Promise<boolean | null> {
+  const patch = open
+    ? { assignment_mode: APPEALS_OPEN, results_published_at: new Date().toISOString() }
+    : { assignment_mode: null };
+  const { error } = await (supabase as any).from("exams").update(patch).eq("id", examId);
+  return error ? null : open;
+}
+
 export async function markSeen(appealId: string, role: "student" | "admin"): Promise<void> {
   const column = role === "admin" ? "admin_seen_at" : "student_seen_at";
   await (supabase as any)

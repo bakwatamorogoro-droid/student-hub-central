@@ -55,6 +55,7 @@ test("publishing opens the marks and the revision together", () => {
     results_published: true,
     results_published_at: "2026-12-06T12:00:00.000Z",
     revision_open: true,
+    assignment_mode: null,
   });
 });
 
@@ -63,6 +64,7 @@ test("hiding clears the appeal clock and closes revision too", () => {
     results_published: false,
     results_published_at: null,
     revision_open: false,
+    assignment_mode: null,
   });
 });
 

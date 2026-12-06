@@ -14,6 +14,7 @@ import { findStudentsByQueryDetailed } from "@/lib/studentSearch";
 import { verifyStudentByPhone } from "@/lib/studentAccount";
 import { DB_DOWN_MESSAGE } from "@/lib/dbStatus";
 import {
+  APPEALS_OPEN,
   APPEAL_REASONS,
   STATUS_LABELS,
   isOpenStatus,
@@ -85,6 +86,8 @@ type ExamRow = {
   published: boolean | null;
   results_published: boolean;
   results_published_at: string | null;
+  /** Free text column reused as the teacher's per-paper appeal-window marker. */
+  assignment_mode: string | null;
 };
 
 type SubmissionRow = {
@@ -120,6 +123,10 @@ function examName(e: ExamRow): string {
   const n = Number(e.test_number);
   const label = Number.isFinite(n) && n >= 1 && n <= 5 ? `Test ${n}` : "Mtihani";
   return `${label} — ${e.title}`;
+}
+
+function appealsOpened(e: ExamRow): boolean {
+  return e.assignment_mode === APPEALS_OPEN;
 }
 
 function stamp(iso: string | null): string {
@@ -178,10 +185,13 @@ function AppealPage() {
           supabase
             .from("exams")
             .select(
-              "id, title, test_number, created_at, end_time, published, results_published, results_published_at",
+              "id, title, test_number, created_at, end_time, published, results_published, results_published_at, assignment_mode",
             )
-            .eq("published", true)
-            // A student may only complain about marks they are allowed to see.
+            // A paper is usually closed (`published = false`) once the sitting is
+            // over, which is exactly when its marks are published. Filtering on
+            // `published` too hid every finished paper from the appeal page.
+            // `results_published` is the gate: a student may only complain about
+            // marks they are allowed to see.
             .eq("results_published", true)
             .order("created_at", { ascending: false })
             .limit(80),
@@ -192,9 +202,16 @@ function AppealPage() {
         ]);
         const list = (examRows || []) as ExamRow[];
         setExams(list);
-        // A deep link may point at a paper that is no longer published; drop the
-        // preselect rather than submit against an exam the student cannot see.
-        if (examParam && !list.some((e) => e.id === examParam)) {
+        // A deep link may point at a paper whose marks are no longer published,
+        // or whose appeal window the teacher has not opened. Drop the preselect
+        // rather than submit against an exam the student cannot appeal.
+        const preselected = examParam ? list.find((e) => e.id === examParam) : null;
+        if (
+          examParam &&
+          (!preselected ||
+            !appealWindow(preselected.results_published_at, Date.now(), appealsOpened(preselected))
+              .open)
+        ) {
           setPickedExam("");
           setReason("");
         }
@@ -313,20 +330,32 @@ function AppealPage() {
     return m;
   }, [exams]);
 
-  // One day from publication, then the window shuts by itself.
+  // The teacher opens the window per paper; one day later it shuts by itself.
   const windows = useMemo(() => {
     const m: Record<string, AppealWindow> = {};
-    for (const e of exams) m[e.id] = appealWindow(e.results_published_at, now);
+    for (const e of exams) {
+      m[e.id] = appealWindow(e.results_published_at, now, appealsOpened(e));
+    }
     return m;
   }, [exams, now]);
 
   const pickedWindow = pickedExam ? windows[pickedExam] : undefined;
+  // Only papers whose window is actually open can be chosen. A closed paper is
+  // not a disabled row: the whole form is replaced by the closed notice.
+  const openExams = exams.filter((e) => windows[e.id]?.open);
+  const hasOpenWindow = openExams.length > 0;
   // The clock shows the paper the student is on, else the next one still open.
-  const clockExam =
-    (pickedExam ? examById[pickedExam] : undefined) ??
-    exams.find((e) => windows[e.id]?.open) ??
-    exams[0];
+  const clockExam = (pickedExam ? examById[pickedExam] : undefined) ?? openExams[0] ?? exams[0];
   const clockWindow = clockExam ? windows[clockExam.id] : undefined;
+
+  // A window can expire while the page is open. Drop the selection so the form
+  // cannot submit against a paper that has just shut.
+  useEffect(() => {
+    if (pickedExam && windows[pickedExam] && !windows[pickedExam].open) {
+      setPickedExam("");
+      setReason("");
+    }
+  }, [pickedExam, windows]);
 
   const liveAppeal = appeals.find((a) => isOpenStatus(a.status));
   const openAppealExamIds = new Set(
@@ -722,187 +751,197 @@ function AppealPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-5">
-                {clockExam && clockWindow && (
-                  <div
-                    className={`rounded-2xl border-2 p-3 ${
-                      clockWindow.open
-                        ? "border-amber-300/70 bg-gradient-to-br from-amber-50 to-card"
-                        : "border-rose-300/70 bg-gradient-to-br from-rose-50 to-card"
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider ${
-                          clockWindow.open ? "text-amber-900" : "text-rose-900"
+                {!hasOpenWindow ? (
+                  <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border/70 bg-muted/20 p-8 text-center">
+                    <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted">
+                      <Lock className="h-5 w-5 text-muted-foreground" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold">Rufaa imefungwa</p>
+                      <p className="mt-1 max-w-md text-xs leading-relaxed text-muted-foreground">
+                        {exams.length === 0
+                          ? "Hakuna mtihani uliotangazwa bado. Dirisha la rufaa halijafunguliwa."
+                          : "Dirisha la rufaa kwa ajili ya mtihani halijafunguliwa, au muda wake umekwisha. Malalamiko mapya hayakubaliki kwa sasa."}
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {clockExam && clockWindow && (
+                      <div
+                        className={`rounded-2xl border-2 p-3 ${
+                          clockWindow.open
+                            ? "border-amber-300/70 bg-gradient-to-br from-amber-50 to-card"
+                            : "border-rose-300/70 bg-gradient-to-br from-rose-50 to-card"
                         }`}
                       >
-                        <Timer className="h-3.5 w-3.5" />
-                        {clockWindow.open ? "Muda wa malalamiko" : "Muda umekwisha"}
-                      </span>
-                      <span className="truncate text-xs font-semibold text-muted-foreground">
-                        {examName(clockExam)}
-                      </span>
-                    </div>
-                    {clockWindow.open ? (
-                      <div className="mt-2">
-                        <Countdown window={clockWindow} />
-                        <p className="mt-1.5 text-[11px] text-amber-900/80">
-                          Malalamiko hufungwa saa 24 baada ya matokeo kutangazwa.
-                        </p>
-                      </div>
-                    ) : (
-                      <p className="mt-1 text-xs text-rose-900">
-                        Malalamiko mapya ya mtihani huu hayakubaliki tena. Unaweza kuona majibu
-                        uliyopewa awali chini.
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                <div>
-                  <StepTitle n={1} text="Chagua mtihani" />
-                  <div className="mt-2 max-h-72 space-y-2 overflow-y-auto rounded-2xl border border-border/60 bg-muted/20 p-2">
-                    {exams.length === 0 && (
-                      <p className="p-3 text-sm text-muted-foreground">
-                        Hakuna mitihani iliyotangazwa bado.
-                      </p>
-                    )}
-                    {exams.map((e) => {
-                      const sub = subs[e.id];
-                      const hasLive = openAppealExamIds.has(e.id);
-                      const picked = pickedExam === e.id;
-                      const win = windows[e.id];
-                      const closed = !!win && !win.open;
-                      const scoreText = sub
-                        ? sub.score === null
-                          ? "Uliweka jibu · halijahakikiwa"
-                          : e.results_published
-                            ? `Alama zako: ${sub.score}/${sub.max_score ?? "?"}`
-                            : "Matokeo bado hayajatangazwa"
-                        : "Hakuna rekodi yako ya mtihani huu";
-                      return (
-                        <button
-                          key={e.id}
-                          type="button"
-                          disabled={hasLive || closed}
-                          onClick={() => setPickedExam(e.id)}
-                          className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
-                            picked
-                              ? "border-primary bg-primary/5 shadow-sm"
-                              : "border-border/60 bg-card hover:bg-muted/40"
-                          } ${hasLive || closed ? "cursor-not-allowed opacity-55" : ""}`}
-                        >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <span
-                            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${
-                              picked
-                                ? "border-primary bg-primary text-primary-foreground"
-                                : "border-border"
+                            className={`inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider ${
+                              clockWindow.open ? "text-amber-900" : "text-rose-900"
                             }`}
                           >
-                            {picked ? <Check className="h-4 w-4" /> : null}
+                            <Timer className="h-3.5 w-3.5" />
+                            {clockWindow.open ? "Muda wa malalamiko" : "Muda umekwisha"}
                           </span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm font-semibold">
-                              {examName(e)}
-                            </span>
-                            <span className="block truncate text-xs text-muted-foreground">
-                              {scoreText}
-                              {hasLive ? " · Una malalamiko yanayoendelea" : ""}
-                              {!hasLive && win?.deadline != null
-                                ? closed
-                                  ? " · Muda umekwisha"
-                                  : ` · Muda: ${formatAppealWindow(win)}`
-                                : ""}
-                            </span>
+                          <span className="truncate text-xs font-semibold text-muted-foreground">
+                            {examName(clockExam)}
                           </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div>
-                  <StepTitle n={2} text="Chagua sababu moja" />
-                  <div className="mt-2 space-y-2">
-                    {APPEAL_REASONS.map((r) => (
-                      <label
-                        key={r.code}
-                        className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
-                          reason === r.code
-                            ? "border-primary bg-primary/5 shadow-sm"
-                            : "border-border/60 hover:bg-muted/40"
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="appeal-reason"
-                          className="mt-1 accent-[var(--primary)]"
-                          checked={reason === r.code}
-                          onChange={() => setReason(r.code)}
-                        />
-                        <span>
-                          <span className="block text-sm font-semibold">{r.label}</span>
-                          <span className="block text-xs text-muted-foreground">{r.hint}</span>
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <StepTitle n={3} text="Wasilisha" />
-                  <div className="mt-2 rounded-2xl border-2 border-rose-300/70 bg-rose-50/80 p-4">
-                    <p className="flex items-center gap-2 text-sm font-bold text-rose-900">
-                      <AlertTriangle className="h-4 w-4 shrink-0" /> Angalizo: malalamiko
-                      huchunguzwa
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-rose-900">
-                      Mfumo unachunguza rekodi yako — muda wa kuwasilisha, mahudhurio, majibu
-                      uliyoweka na kile kitufe cha mtihani kiliona — kisha{" "}
-                      <b>mhadhiri anathibitisha</b> kabla ya uamuzi. Ukibainika umedanganya (mfano
-                      kusema umefanya mtihani ambao hukufanya, au kugeuza ukweli kuhusu alama zako),
-                      unaweza <b>kufutiwa matokeo yako</b>. Lengo si kukuadhibu: ni kulinda haki ya
-                      mtihani kwa kila mwanafunzi aliyefanya kwa uaminifu.
-                    </p>
-                    <label className="mt-3 flex cursor-pointer items-start gap-2 text-xs font-semibold text-rose-950">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 h-4 w-4 accent-rose-600"
-                        checked={truthConfirmed}
-                        onChange={(e) => setTruthConfirmed(e.target.checked)}
-                      />
-                      <span>
-                        Nakubali kwamba taarifa nilizoweka ni za kweli, na nikibainika nimezungumza
-                        uongo naweza kufutiwa matokeo yangu.
-                      </span>
-                    </label>
-                  </div>
-                  <Button
-                    className="mt-3 w-full"
-                    size="lg"
-                    onClick={() => void file()}
-                    disabled={
-                      busy ||
-                      !pickedExam ||
-                      !reason ||
-                      !truthConfirmed ||
-                      (!!pickedWindow && !pickedWindow.open)
-                    }
-                  >
-                    {busy ? (
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    ) : (
-                      <Send className="mr-2 h-4 w-4" />
+                        </div>
+                        {clockWindow.open ? (
+                          <div className="mt-2">
+                            <Countdown window={clockWindow} />
+                            <p className="mt-1.5 text-[11px] text-amber-900/80">
+                              Malalamiko hufungwa saa 24 baada ya matokeo kutangazwa.
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="mt-1 text-xs text-rose-900">
+                            Malalamiko mapya ya mtihani huu hayakubaliki tena. Unaweza kuona majibu
+                            uliyopewa awali chini.
+                          </p>
+                        )}
+                      </div>
                     )}
-                    Wasilisha malalamiko
-                  </Button>
-                  {liveAppeal && (
-                    <p className="mt-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
-                      Una malalamiko yanayoendelea. Subiri jibu la mwalimu kabla ya kuwasilisha
-                      jingine kwa mtihani huo.
-                    </p>
-                  )}
-                </div>
+
+                    <div>
+                      <StepTitle n={1} text="Chagua mtihani" />
+                      <div className="mt-2 max-h-72 space-y-2 overflow-y-auto rounded-2xl border border-border/60 bg-muted/20 p-2">
+                        {openExams.map((e) => {
+                          const sub = subs[e.id];
+                          const hasLive = openAppealExamIds.has(e.id);
+                          const picked = pickedExam === e.id;
+                          const win = windows[e.id];
+                          const scoreText = sub
+                            ? sub.score === null
+                              ? "Uliweka jibu · halijahakikiwa"
+                              : e.results_published
+                                ? `Alama zako: ${sub.score}/${sub.max_score ?? "?"}`
+                                : "Matokeo bado hayajatangazwa"
+                            : "Hakuna rekodi yako ya mtihani huu";
+                          return (
+                            <button
+                              key={e.id}
+                              type="button"
+                              disabled={hasLive}
+                              onClick={() => setPickedExam(e.id)}
+                              className={`flex w-full items-center gap-3 rounded-xl border p-3 text-left transition ${
+                                picked
+                                  ? "border-primary bg-primary/5 shadow-sm"
+                                  : "border-border/60 bg-card hover:bg-muted/40"
+                              } ${hasLive ? "cursor-not-allowed opacity-55" : ""}`}
+                            >
+                              <span
+                                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full border-2 ${
+                                  picked
+                                    ? "border-primary bg-primary text-primary-foreground"
+                                    : "border-border"
+                                }`}
+                              >
+                                {picked ? <Check className="h-4 w-4" /> : null}
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-semibold">
+                                  {examName(e)}
+                                </span>
+                                <span className="block truncate text-xs text-muted-foreground">
+                                  {scoreText}
+                                  {hasLive ? " · Una malalamiko yanayoendelea" : ""}
+                                  {!hasLive && win?.deadline != null
+                                    ? ` · Muda: ${formatAppealWindow(win)}`
+                                    : ""}
+                                </span>
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <div>
+                      <StepTitle n={2} text="Chagua sababu moja" />
+                      <div className="mt-2 space-y-2">
+                        {APPEAL_REASONS.map((r) => (
+                          <label
+                            key={r.code}
+                            className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition ${
+                              reason === r.code
+                                ? "border-primary bg-primary/5 shadow-sm"
+                                : "border-border/60 hover:bg-muted/40"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="appeal-reason"
+                              className="mt-1 accent-[var(--primary)]"
+                              checked={reason === r.code}
+                              onChange={() => setReason(r.code)}
+                            />
+                            <span>
+                              <span className="block text-sm font-semibold">{r.label}</span>
+                              <span className="block text-xs text-muted-foreground">{r.hint}</span>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <StepTitle n={3} text="Wasilisha" />
+                      <div className="mt-2 rounded-2xl border-2 border-rose-300/70 bg-rose-50/80 p-4">
+                        <p className="flex items-center gap-2 text-sm font-bold text-rose-900">
+                          <AlertTriangle className="h-4 w-4 shrink-0" /> Angalizo: malalamiko
+                          huchunguzwa
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-rose-900">
+                          Mfumo unachunguza rekodi yako — muda wa kuwasilisha, mahudhurio, majibu
+                          uliyoweka na kile kitufe cha mtihani kiliona — kisha{" "}
+                          <b>mhadhiri anathibitisha</b> kabla ya uamuzi. Ukibainika umedanganya
+                          (mfano kusema umefanya mtihani ambao hukufanya, au kugeuza ukweli kuhusu
+                          alama zako), unaweza <b>kufutiwa matokeo yako</b>. Lengo si kukuadhibu: ni
+                          kulinda haki ya mtihani kwa kila mwanafunzi aliyefanya kwa uaminifu.
+                        </p>
+                        <label className="mt-3 flex cursor-pointer items-start gap-2 text-xs font-semibold text-rose-950">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 h-4 w-4 accent-rose-600"
+                            checked={truthConfirmed}
+                            onChange={(e) => setTruthConfirmed(e.target.checked)}
+                          />
+                          <span>
+                            Nakubali kwamba taarifa nilizoweka ni za kweli, na nikibainika
+                            nimezungumza uongo naweza kufutiwa matokeo yangu.
+                          </span>
+                        </label>
+                      </div>
+                      <Button
+                        className="mt-3 w-full"
+                        size="lg"
+                        onClick={() => void file()}
+                        disabled={
+                          busy ||
+                          !pickedExam ||
+                          !reason ||
+                          !truthConfirmed ||
+                          (!!pickedWindow && !pickedWindow.open)
+                        }
+                      >
+                        {busy ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Send className="mr-2 h-4 w-4" />
+                        )}
+                        Wasilisha malalamiko
+                      </Button>
+                      {liveAppeal && (
+                        <p className="mt-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-900">
+                          Una malalamiko yanayoendelea. Subiri jibu la mwalimu kabla ya kuwasilisha
+                          jingine kwa mtihani huo.
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
               </CardContent>
             </Card>
           </div>
