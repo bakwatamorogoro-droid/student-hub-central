@@ -2901,6 +2901,23 @@ of that arithmetic; the page ticks it once a second and the tests pin its edges
 - A paper published before the column existed has no start time; the window is
   then treated as open rather than punishing the student for our missing data.
 
+### Publishing a paper also opens its answers
+
+`setExamResultsPublished` writes `results_published`, `results_published_at` and
+`revision_open` together: the moment marks go out, the student can read each
+question with the answer they gave, the correct one and the total. The
+"Marudio wazi" switch on `/admin/revision` stays for the teacher who wants marks
+alone; turning marks off closes the answers again, and both switches in that row
+move together so the page never lies until a reload.
+
+- `/admin/revision` lists papers where `published` **or** `results_published` is
+  true. A paper is usually closed (`published = false`) once the sitting is over,
+  which is exactly when its marks are published — filtering on `published` alone
+  hid every finished paper from that page.
+- `/results` opens the per-question review by default when the answers are
+  available (`open[id] ?? true`), and carries a "Jumla ya alama zako" card with
+  the total, the paper count and how many answers were right and wrong.
+
 ### Marks are private until the teacher publishes them
 
 `exams.results_published` is the only switch that lets a student read a score.

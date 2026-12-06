@@ -56,7 +56,10 @@ function Page() {
       .select(
         "id, title, test_number, created_at, published, results_published, results_published_at, revision_open",
       )
-      .eq("published", true)
+      // A paper is usually closed once the sitting is over, which is exactly
+      // when its marks and answers get published — filtering on `published`
+      // alone hid every finished paper from this page.
+      .or("published.eq.true,results_published.eq.true")
       .order("created_at", { ascending: false })
       .limit(120);
 
@@ -123,7 +126,13 @@ function Page() {
       return;
     }
     setExams((list) =>
-      list.map((e) => (e.id === exam.id ? { ...e, results_published: publish } : e)),
+      list.map((e) =>
+        e.id === exam.id
+          ? // Publishing opens the answers too; hiding the marks closes them, so
+            // both switches have to move together or the row lies until reload.
+            { ...e, results_published: publish, revision_open: publish }
+          : e,
+      ),
     );
     toast.success(publish ? "Alama zimetangazwa." : "Alama zimefichwa.");
   };

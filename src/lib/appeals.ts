@@ -242,6 +242,10 @@ export async function setExamResultsPublished(
     .update({
       results_published: published,
       results_published_at: published ? new Date().toISOString() : null,
+      // Publishing means the student may read the paper: their answers, the
+      // correct ones and the total. The switch on /admin/revision stays for the
+      // teacher who wants marks alone, and hides the answers again.
+      revision_open: published,
     })
     .eq("id", examId);
   if (error) return { ok: false, message: error.message };

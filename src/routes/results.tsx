@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { latestStudentAppealNote, type StudentAppealNote } from "@/lib/appealNotifications";
 import { timeAgo } from "@/lib/appealView";
@@ -95,6 +95,23 @@ function ResultsPage() {
   // the receipt the student reads to the office; the results load right under it.
   const [verificationCode, setVerificationCode] = useState("");
   const grade = gradeShortAnswer;
+
+  // One line the student can read without scrolling: the marks of every paper on
+  // this page, how many questions they got right, and how many they missed.
+  const totals = useMemo(() => {
+    let score = 0;
+    let max = 0;
+    let right = 0;
+    let wrong = 0;
+    for (const r of rows as any[]) {
+      score += Number(r.score ?? 0);
+      max += Number(r.max_score ?? 0);
+      const evals = evaluateSubmission(r, questionsByExam[r.exam_id] || []);
+      right += evals.filter((e) => e.correct).length;
+      wrong += evals.filter((e) => !e.correct).length;
+    }
+    return { score, max, right, wrong, papers: (rows as any[]).length };
+  }, [rows, questionsByExam]);
 
   // Jaribu tena grading kwa submission yoyote yenye matatizo (score=null au ai_confirmed=false)
   const retryGrading = async (subs: any[]) => {
@@ -580,6 +597,55 @@ function ResultsPage() {
           <p className="text-center text-muted-foreground">Hakuna matokeo yaliyopublishiwa bado.</p>
         )}
 
+        {!needsPin && totals.papers > 0 && (
+          <Card className="mb-6 border-2 border-primary/40 bg-gradient-to-br from-primary/10 to-transparent">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <Trophy className="h-5 w-5 text-primary" /> Jumla ya alama zako
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-xl border border-primary/25 bg-background/70 p-3">
+                <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                  Jumla
+                </div>
+                <div className="text-2xl font-black tabular-nums text-primary">
+                  {totals.score.toFixed(1)}
+                  <span className="text-sm text-muted-foreground"> / {totals.max.toFixed(0)}</span>
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  {totals.max > 0 ? ((totals.score / totals.max) * 100).toFixed(1) : "0"}%
+                </div>
+              </div>
+              <div className="rounded-xl border border-border/60 bg-background/70 p-3">
+                <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
+                  Karatasi
+                </div>
+                <div className="text-2xl font-black tabular-nums">{totals.papers}</div>
+                <div className="text-[11px] text-muted-foreground">zilizotangazwa</div>
+              </div>
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+                <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
+                  Majibu sahihi
+                </div>
+                <div className="text-2xl font-black tabular-nums text-emerald-700">
+                  {totals.right}
+                </div>
+                <div className="text-[11px] text-muted-foreground">umepata</div>
+              </div>
+              <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3">
+                <div className="text-[10px] font-bold uppercase tracking-wide text-destructive">
+                  Majibu yaliyokosa
+                </div>
+                <div className="text-2xl font-black tabular-nums text-destructive">
+                  {totals.wrong}
+                </div>
+                <div className="text-[11px] text-muted-foreground">rekebisha hapa chini</div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {!needsPin && Object.keys(groupTotals).length > 0 && (
           <Card className="mb-6 border-2 border-emerald-500/40 bg-gradient-to-br from-emerald-500/10 to-transparent">
             <CardHeader className="pb-2">
@@ -625,7 +691,9 @@ function ResultsPage() {
               const evals = evaluateSubmission(r, qs);
               const wrong = evals.filter((e) => !e.correct);
               const right = evals.filter((e) => e.correct);
-              const isOpen = !!open[r.id];
+              // The teacher opening the paper means the student wants to read it:
+              // show the answers straight away, with a button to fold them away.
+              const isOpen = open[r.id] ?? true;
               return (
                 <Card key={r.id} className="overflow-hidden">
                   <div className={`h-1.5 ${pass ? "bg-primary" : "bg-destructive"}`} />
@@ -687,7 +755,7 @@ function ResultsPage() {
                     {evals.length > 0 &&
                       (r.exams.revision_open ? (
                         <button
-                          onClick={() => setOpen((o) => ({ ...o, [r.id]: !o[r.id] }))}
+                          onClick={() => setOpen((o) => ({ ...o, [r.id]: !(o[r.id] ?? true) }))}
                           className="mt-3 w-full flex items-center justify-center gap-1 text-xs font-bold text-primary py-2 rounded bg-primary/10 hover:bg-primary/20 transition"
                         >
                           {isOpen ? (
