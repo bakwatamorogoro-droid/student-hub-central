@@ -2837,32 +2837,36 @@ A reply is written once, in `appeal_messages`, and three surfaces read it:
 zilizopita" or the per-status totals separately, the same thread would read
 differently on each screen.
 
-### Marudio has its own switch, because a paper is not a mark
+### The student view is marks-only; the revision Q&A was removed
 
-`exams.results_published` says "you may see the mark"; `exams.revision_open` says
-"you may see the paper". They are separate on purpose: marks can go back before
-the questions do, and a practice paper can be opened while its marks stay hidden.
-`20261206120000_revision_open.sql` adds the column and backfills it from
-`results_published` **once**, so closing revision later survives a re-run.
+The owner's rule is now explicit: a student sees **only the marks they got**, never
+the questions, their answers or the correct answers. `/results` therefore renders
+one card per published paper with the title, the date and `score / max_score`, plus
+a "Jumla ya alama zilizopo sasa" card with the total and the paper count. There is
+no expandable review, no "Angalia majibu na makosa" button, and no
+`PracticeReview` (`src/components/PracticeReview.tsx` was deleted).
 
-There is no `/revision` page and no menu entry. Revision lives where the marks
-are, on `/results`:
+The page also **never rewrites a mark**. An earlier version called `retryGrading`
+on load, which re-graded broken submissions and updated `submissions.score`; that
+was removed because "do not change their marks" is a hard rule. A paper with no
+stored score shows `-`, which is honest, rather than a recomputed number.
 
-- A result card shows "Angalia makosa na majibu sahihi" only when its exam has
-  `revision_open`. Otherwise the same slot reads "Marudio bado yamefungwa na
-  mwalimu" and the answers stay shut. The mark itself is unaffected.
-- `practicePapers` (`src/lib/revisionView.ts`) covers the other combination — open
-  revision, hidden marks. Those papers have no row on `/results`, so
-  `PracticeReview` lists them underneath without a mark. It is the only place the
-  two flags are read together, and it never announces a closed paper.
-- Both the inline review and the practice block mark answers with
-  `evaluateSubmission` (`src/lib/examReview.ts`), the same function `/results`
-  uses to count right and wrong. Two copies would eventually disagree, and a
-  student would be told a question was right on one line and wrong on another.
-- `/admin/revision` is the teacher's side: two switches per paper, the taker
-  count (`loadTakerCounts`), a confirm before publishing marks, and a warning
-  banner when the migration has not run (`revision_open` missing) instead of an
-  empty list.
+`exams.revision_open` and `setRevisionOpen` still exist in the database and in
+`src/lib/revision.ts` for a future teacher-facing feature, but nothing in the
+student UI reads the flag any more. `/admin/revision` is now a marks switch only:
+publish or hide `results_published` per paper, with the taker count and the
+24-hour appeal deadline. Its menu label is **Matokeo**, not Marudio.
+
+- `publishPatch` (`src/lib/revisionView.ts`) still writes `results_published`,
+  `results_published_at` and `revision_open` together so the flags cannot drift;
+  the student page simply ignores the third one.
+- `evaluateSubmission`/`reviewTotals` (`src/lib/examReview.ts`) and
+  `practicePapers` remain pure and tested, but they are no longer on a student
+  route. If the Q&A is ever brought back, restore it through those modules rather
+  than re-implementing the marking rules in the page.
+- A paper is listed only when `submitted_at` is set. A row with no `submitted_at`
+  is a paper still open on some phone; showing it would invent a score the
+  student has not earned yet.
 
 ### The marks dashboard counts the roll, not just the takers
 
@@ -2901,22 +2905,36 @@ of that arithmetic; the page ticks it once a second and the tests pin its edges
 - A paper published before the column existed has no start time; the window is
   then treated as open rather than punishing the student for our missing data.
 
-### Publishing a paper also opens its answers
+### Publishing a paper shows the marks, and nothing else
 
 `setExamResultsPublished` writes `results_published`, `results_published_at` and
-`revision_open` together: the moment marks go out, the student can read each
-question with the answer they gave, the correct one and the total. The
-"Marudio wazi" switch on `/admin/revision` stays for the teacher who wants marks
-alone; turning marks off closes the answers again, and both switches in that row
-move together so the page never lies until a reload.
+`revision_open` together so the flags cannot drift. The student page reads only
+`results_published`: publishing means "the mark may be seen", and there is no
+question or answer view behind it.
 
-- `/admin/revision` lists papers where `published` **or** `results_published` is
-  true. A paper is usually closed (`published = false`) once the sitting is over,
-  which is exactly when its marks are published — filtering on `published` alone
-  hid every finished paper from that page.
-- `/results` opens the per-question review by default when the answers are
-  available (`open[id] ?? true`), and carries a "Jumla ya alama zako" card with
-  the total, the paper count and how many answers were right and wrong.
+**Every publish path must use it.** `/admin/submissions` used to write only
+`results_published`, so a teacher who published from there sent the marks out
+while `/admin/revision` showed a stale revision switch. The three-field patch now
+lives in `publishPatch` (`src/lib/revisionView.ts`), is unit-tested, and is the
+only writer; `setExamResultsPublished` also runs it through
+`retryWithoutMissingColumns`, so a database without `revision_open` still
+publishes the marks.
+
+- `/admin/revision` (menu label **Matokeo**) lists papers where `published` **or**
+  `results_published` is true, and carries one switch per paper: "Alama
+  zinaonekana". It also shows the taker count and the 24-hour appeal deadline.
+  There is no revision switch in the UI.
+- `/results` is deliberately minimal: each published paper is a card with its
+  title, `score / max_score` and percentage. No date, no "Sahihi / Makosa / Jumla
+  maswali" chips, no "FELI / FAULU" label, no per-question review. The total card
+  shows the summed mark and its percentage, with an animated ring and a count-up
+  (`AnimatedNumber`, `ScoreRing` in `results.tsx`). Both honour
+  `prefers-reduced-motion`.
+- A paper is listed only when `submitted_at` is set; a row with no `submitted_at`
+  is a paper still open on some phone.
+- The page never calls `retryGrading` or writes `submissions.score`. A paper with
+  no stored mark shows `-`, which is honest; recomputing it would change a mark
+  the teacher owns.
 
 ### Marks are private until the teacher publishes them
 

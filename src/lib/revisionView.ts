@@ -1,14 +1,8 @@
 /**
- * Marudio — reviewing a paper after the exam.
- *
- * Two flags, deliberately separate:
- *   `results_published` — the mark may be seen;
- *   `revision_open`     — the paper, the answers and the corrections may be seen.
- *
- * Most of the time both are on and the review opens inside the mark itself, on
- * `/results`. This module covers the remaining case: a teacher who opened a paper
- * whose marks are still hidden — a practice run, or a class not graded yet. Those
- * papers have no row on `/results`, so they are listed underneath it, without a mark.
+ * Revision helpers retained for the teacher-facing flags and the pure
+ * `practicePapers` rule. The student result page is marks-only now: nothing on a
+ * student route renders questions or answers, and `revision_open` is carried
+ * only so a future revision view cannot inherit a half-published row.
  */
 
 import type { ReviewSubmission } from "./examReview.ts";
@@ -36,6 +30,27 @@ const time = (iso: string | null | undefined) => {
   const t = iso ? new Date(iso).getTime() : 0;
   return Number.isNaN(t) ? 0 : t;
 };
+
+/**
+ * The three flags that move together when a teacher publishes or hides a paper.
+ *
+ * `results_published` says the mark may be seen; `revision_open` is the older
+ * companion flag. The student page reads only the first, but the two are written
+ * together so a future revision view cannot inherit a half-published row.
+ * `results_published_at` starts the 24-hour appeal clock, so hiding clears it
+ * and republishing stamps a fresh day.
+ *
+ * Every writer must use this patch. When one screen published only
+ * `results_published`, the flags drifted apart and the admin screens disagreed
+ * about whether the paper was out.
+ */
+export function publishPatch(published: boolean, now = new Date().toISOString()) {
+  return {
+    results_published: published,
+    results_published_at: published ? now : null,
+    revision_open: published,
+  };
+}
 
 /**
  * Papers a student may read before the mark is out: revision open, marks still

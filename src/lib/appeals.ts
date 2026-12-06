@@ -6,6 +6,8 @@ import {
   type AppealRow,
   type AppealStatus,
 } from "@/lib/appealRules";
+import { retryWithoutMissingColumns } from "@/lib/schema-retry";
+import { publishPatch } from "@/lib/revisionView";
 
 export {
   APPEAL_REASONS,
@@ -237,18 +239,17 @@ export async function setExamResultsPublished(
   examId: string,
   published: boolean,
 ): Promise<{ ok: boolean; message?: string }> {
-  const { error } = await (supabase as any)
-    .from("exams")
-    .update({
-      results_published: published,
-      results_published_at: published ? new Date().toISOString() : null,
-      // Publishing means the student may read the paper: their answers, the
-      // correct ones and the total. The switch on /admin/revision stays for the
-      // teacher who wants marks alone, and hides the answers again.
-      revision_open: published,
-    })
-    .eq("id", examId);
-  if (error) return { ok: false, message: error.message };
+  // All three flags come from one patch so no screen can publish marks while
+  // leaving revision shut. The retry drops a column the live database may not
+  // have yet (the older `results_published_at` / `revision_open` migrations)
+  // instead of losing the publish entirely.
+  const { last } = await retryWithoutMissingColumns(publishPatch(published), (payload) =>
+    (supabase as any).from("exams").update(payload).eq("id", examId),
+  );
+  if (last.error) {
+    const message = (last.error as { message?: string }).message;
+    return { ok: false, message };
+  }
   return { ok: true };
 }
 

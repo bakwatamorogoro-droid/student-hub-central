@@ -27,6 +27,12 @@ export type ReviewedAnswer = {
   q: ReviewQuestion;
   given: unknown;
   correct: boolean;
+  /**
+   * False when nobody has marked the answer yet. A written answer with no
+   * grader verdict is not wrong — it is unmarked, and calling it a mistake is
+   * the same `Number(null) === 0` trap the results export avoids.
+   */
+  marked?: boolean;
   /** Share of the question earned, for matching and short answers. */
   partial?: number;
 };
@@ -45,7 +51,7 @@ export function evaluateSubmission(
     const given = answers[q.id];
 
     if (isAutoMarked(q.question_type)) {
-      return { q, given, correct: String(given) === String(q.correct_answer) };
+      return { q, given, correct: String(given) === String(q.correct_answer), marked: true };
     }
 
     if (q.question_type === "matching") {
@@ -57,20 +63,23 @@ export function evaluateSubmission(
         q,
         given,
         correct: keys.length > 0 && hits === keys.length,
+        marked: keys.length > 0,
         partial: keys.length ? hits / keys.length : 0,
       };
     }
 
     // A written answer is marked by the grader, so its stored score is the only
     // honest verdict; without one the answer is not wrong, it is unmarked.
-    const score = Number(feedback[q.id]?.score || 0);
+    const entry = feedback[q.id];
+    const score = Number(entry?.score || 0);
     const points = Number(q.points || 1);
     const ratio = points > 0 ? score / points : 0;
-    const verdict = feedback[q.id]?.isCorrect;
+    const verdict = entry?.isCorrect;
     return {
       q,
       given,
       correct: typeof verdict === "boolean" ? verdict : ratio >= 0.8,
+      marked: !!entry && (typeof entry.score === "number" || typeof verdict === "boolean"),
       partial: ratio,
     };
   });

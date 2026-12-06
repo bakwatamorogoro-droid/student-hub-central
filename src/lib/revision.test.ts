@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { practicePapers } from "./revisionView.ts";
+import { practicePapers, publishPatch } from "./revisionView.ts";
 import type { RevisionExam, RevisionSubmission } from "./revisionView.ts";
 
 const exam = (id: string, revision_open: boolean, results_published = false): RevisionExam => ({
@@ -47,6 +47,23 @@ test("the newest paper comes first", () => {
     cards.map((c) => c.exam.id),
     ["new", "old"],
   );
+});
+
+test("publishing opens the marks and the revision together", () => {
+  const patch = publishPatch(true, "2026-12-06T12:00:00.000Z");
+  assert.deepEqual(patch, {
+    results_published: true,
+    results_published_at: "2026-12-06T12:00:00.000Z",
+    revision_open: true,
+  });
+});
+
+test("hiding clears the appeal clock and closes revision too", () => {
+  assert.deepEqual(publishPatch(false), {
+    results_published: false,
+    results_published_at: null,
+    revision_open: false,
+  });
 });
 
 test("only the latest submission counts when a student sat a paper twice", () => {

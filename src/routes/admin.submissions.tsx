@@ -39,6 +39,7 @@ import { saveAs } from "file-saver";
 import { resultRows } from "@/lib/resultRows";
 import { testLabel } from "@/lib/examCatalog";
 import { resultCsv, resultDocxBlob, resultPdf, resultXlsx } from "@/lib/resultExports";
+import { setExamResultsPublished } from "@/lib/appeals";
 
 export const Route = createFileRoute("/admin/submissions")({ component: Page });
 
@@ -174,14 +175,25 @@ function Page() {
 
   const togglePublish = async () => {
     if (!current) return;
-    const { error } = await supabase
-      .from("exams")
-      .update({ results_published: !current.results_published })
-      .eq("id", examId);
-    if (error) return toast.error(error.message);
-    toast.success(current.results_published ? "Matokeo yamefichwa" : "Matokeo yamepublishiwa");
+    const publish = !current.results_published;
+    const res = await setExamResultsPublished(examId, publish);
+    if (!res.ok) return toast.error(res.message || "Imeshindikana kubadilisha matokeo.");
+    toast.success(
+      publish ? "Matokeo yamepublishiwa — marudio yamefunguliwa" : "Matokeo yamefichwa",
+    );
     setExams(
-      exams.map((e) => (e.id === examId ? { ...e, results_published: !e.results_published } : e)),
+      exams.map((e) =>
+        e.id === examId
+          ? // Publishing opens revision too; hiding closes it. Both switches move
+            // together so the student page and /admin/revision agree immediately.
+            {
+              ...e,
+              results_published: publish,
+              revision_open: publish,
+              results_published_at: publish ? new Date().toISOString() : null,
+            }
+          : e,
+      ),
     );
   };
 

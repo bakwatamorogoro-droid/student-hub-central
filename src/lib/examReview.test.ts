@@ -12,10 +12,10 @@ const mcq = (id: string, correctAnswer: string): ReviewQuestion => ({
 });
 
 test("a multiple-choice answer is right only when it matches exactly", () => {
-  const [a, b] = evaluateSubmission(
-    { answers: { q1: "B", q2: "A" } },
-    [mcq("q1", "B"), mcq("q2", "C")],
-  );
+  const [a, b] = evaluateSubmission({ answers: { q1: "B", q2: "A" } }, [
+    mcq("q1", "B"),
+    mcq("q2", "C"),
+  ]);
   assert.equal(a.correct, true);
   assert.equal(b.correct, false);
 });
@@ -60,22 +60,32 @@ test("a written answer follows the grader's verdict", () => {
 
 test("without a grader verdict the 80% rule decides", () => {
   const q: ReviewQuestion = { id: "s1", question_type: "short_answer", points: 5 };
-  const [high] = evaluateSubmission(
-    { answers: { s1: "x" }, ai_feedback: { s1: { score: 4.5 } } },
-    [q],
-  );
+  const [high] = evaluateSubmission({ answers: { s1: "x" }, ai_feedback: { s1: { score: 4.5 } } }, [
+    q,
+  ]);
   assert.equal(high.correct, true);
-  const [low] = evaluateSubmission(
-    { answers: { s1: "x" }, ai_feedback: { s1: { score: 3 } } },
-    [q],
-  );
+  const [low] = evaluateSubmission({ answers: { s1: "x" }, ai_feedback: { s1: { score: 3 } } }, [
+    q,
+  ]);
   assert.equal(low.correct, false);
 });
 
+test("a written answer nobody marked is unmarked, not wrong", () => {
+  const q: ReviewQuestion = { id: "s1", question_type: "short_answer", points: 5 };
+  const [answer] = evaluateSubmission({ answers: { s1: "jibu" } }, [q]);
+  assert.equal(answer.marked, false);
+});
+
+test("an auto-marked answer is always marked", () => {
+  const [answer] = evaluateSubmission({ answers: { q1: "B" } }, [mcq("q1", "B")]);
+  assert.equal(answer.marked, true);
+});
+
 test("totals count every question once", () => {
-  const answers = evaluateSubmission(
-    { answers: { q1: "B", q2: "A" } },
-    [mcq("q1", "B"), mcq("q2", "C"), mcq("q3", "")],
-  );
+  const answers = evaluateSubmission({ answers: { q1: "B", q2: "A" } }, [
+    mcq("q1", "B"),
+    mcq("q2", "C"),
+    mcq("q3", ""),
+  ]);
   assert.deepEqual(reviewTotals(answers), { right: 1, wrong: 2, total: 3 });
 });

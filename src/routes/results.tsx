@@ -8,28 +8,15 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import {
-  Trophy,
   User,
   GraduationCap,
-  RefreshCw,
-  Users,
   CheckCircle2,
-  XCircle,
-  ChevronDown,
-  ChevronUp,
-  Sparkles,
-  BookOpen,
   Lock,
-  MapPin,
   FileX2,
   CalendarClock,
   ArrowRight,
   MessageSquare,
 } from "lucide-react";
-import { gradeShortAnswer } from "@/lib/grading.functions";
-import { buildReferenceAnswer } from "@/lib/referenceAnswer";
-import { formatAnswerForPaper } from "@/lib/examQuestions";
-import { quranUrl } from "@/lib/quranApi";
 import { findStudentsByQueryDetailed } from "@/lib/studentSearch";
 import { DB_DOWN_MESSAGE } from "@/lib/dbStatus";
 import { verifyStudentByPhone } from "@/lib/studentAccount";
@@ -38,25 +25,6 @@ import { formatAcademicSummary } from "@/lib/academicTargeting";
 import { testLabel } from "@/lib/examCatalog";
 import { toast } from "@/lib/toast";
 import { storageGet, storageSet } from "@/lib/safe-storage";
-import { PracticeReview } from "@/components/PracticeReview";
-import { evaluateSubmission } from "@/lib/examReview";
-
-/**
- * The model answer and the evidence for a question the student is reviewing.
- *
- * Both come from the knowledge bank, so this is the class's own material rather
- * than a model's words. It is shown after the exam precisely so the student can
- * see what a full answer contains and where it is grounded.
- */
-function referenceFor(q: any): { answer: string; meaning: string; verses: string[] } | null {
-  if (q.question_type !== "short_answer") return null;
-  const known = buildReferenceAnswer(String(q.body || ""));
-  if (!known.matched) {
-    const teacher = String(q.correct_answer || "").trim();
-    return teacher ? { answer: teacher, meaning: "", verses: [] } : null;
-  }
-  return { answer: known.answer, meaning: known.meaning, verses: known.verseRefs };
-}
 
 export const Route = createFileRoute("/results")({
   component: ResultsPage,
@@ -74,17 +42,11 @@ function ResultsPage() {
   const [student, setStudent] = useState<any>(null);
   const [rows, setRows] = useState<any[]>([]);
   const [matches, setMatches] = useState<any[]>([]);
-  const [groupTotals, setGroupTotals] = useState<
-    Record<string, { sum: number; max: number; count: number; title: string }>
-  >({});
   const [searched, setSearched] = useState(false);
   // Published papers the student has no submission for. The page answers "what did
   // I get", and the honest answer for a paper that was sat by the class and
   // published without this student is a plain statement, not an empty page.
   const [missedExams, setMissedExams] = useState<any[]>([]);
-  const [retrying, setRetrying] = useState(false);
-  const [questionsByExam, setQuestionsByExam] = useState<Record<string, any[]>>({});
-  const [open, setOpen] = useState<Record<string, boolean>>({});
   const [phoneInput, setPhoneInput] = useState("");
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState("");
@@ -94,108 +56,19 @@ function ResultsPage() {
   // The code shown back once the Reg Namba and the phone on file agree. It is
   // the receipt the student reads to the office; the results load right under it.
   const [verificationCode, setVerificationCode] = useState("");
-  const grade = gradeShortAnswer;
 
-  // One line the student can read without scrolling: the marks of every paper on
-  // this page, how many questions they got right, and how many they missed.
+  // The marks only. The teacher owns the score; this page never recalculates or
+  // rewrites it, and it never shows questions or answers.
   const totals = useMemo(() => {
     let score = 0;
     let max = 0;
-    let right = 0;
-    let wrong = 0;
     for (const r of rows as any[]) {
       score += Number(r.score ?? 0);
       max += Number(r.max_score ?? 0);
-      const evals = evaluateSubmission(r, questionsByExam[r.exam_id] || []);
-      right += evals.filter((e) => e.correct).length;
-      wrong += evals.filter((e) => !e.correct).length;
     }
-    return { score, max, right, wrong, papers: (rows as any[]).length };
-  }, [rows, questionsByExam]);
-
-  // Jaribu tena grading kwa submission yoyote yenye matatizo (score=null au ai_confirmed=false)
-  const retryGrading = async (subs: any[]) => {
-    const broken = subs.filter(
-      (s: any) => s.score == null || s.max_score == null || s.ai_confirmed === false,
-    );
-    if (broken.length === 0) return subs;
-    setRetrying(true);
-    for (const sub of broken) {
-      try {
-        const { data: qs } = await supabase
-          .from("questions")
-          .select("*")
-          .eq("exam_id", sub.exam_id)
-          .order("position");
-        if (!qs || qs.length === 0) continue;
-        const answers = sub.answers || {};
-        let autoScore = 0,
-          aiScore = 0,
-          maxScore = 0;
-        const feedback: Record<string, any> = {};
-        for (const q of qs) {
-          maxScore += Number(q.points);
-          const ans = answers[q.id];
-          if (q.question_type === "true_false" || q.question_type === "multiple_choice") {
-            if (String(ans) === String(q.correct_answer)) autoScore += Number(q.points);
-          } else if (q.question_type === "matching") {
-            const correct = (q.correct_answer || {}) as Record<string, string>;
-            const given = (ans || {}) as Record<string, string>;
-            const keys = Object.keys(correct);
-            if (keys.length) {
-              const right = keys.filter((k) => given[k] === correct[k]).length;
-              autoScore += (right / keys.length) * Number(q.points);
-            }
-          } else if (q.question_type === "short_answer") {
-            try {
-              // Same reference answer and same concepts as the exam page, so a
-              // recomputed mark here cannot disagree with the stored one. When
-              // the bank knows the topic it supplies both; the teacher's own
-              // answer is used when the bank does not.
-              const known = buildReferenceAnswer(String(q.body || ""));
-              const reference = known.matched
-                ? known.answer
-                : String(q.correct_answer || "").trim();
-              const concepts =
-                known.matched && known.concepts.length
-                  ? known.concepts
-                  : Array.isArray(q.concepts)
-                    ? (q.concepts as string[])
-                    : undefined;
-              const r = await grade({
-                question: q.body,
-                correctAnswer: reference,
-                studentAnswer: String(ans || ""),
-                points: Number(q.points),
-                concepts,
-              });
-              aiScore += r.score;
-              feedback[q.id] = { ...r, points: Number(q.points), source: known.source };
-            } catch {
-              feedback[q.id] = { score: 0, feedback: "AI imeshindwa", points: Number(q.points) };
-            }
-          }
-        }
-        const total = autoScore + aiScore;
-        await supabase
-          .from("submissions")
-          .update({
-            score: total,
-            max_score: maxScore,
-            auto_score: autoScore,
-            ai_score: aiScore,
-            ai_feedback: feedback,
-            ai_confirmed: true,
-          })
-          .eq("id", sub.id);
-        sub.score = total;
-        sub.max_score = maxScore;
-        sub.ai_confirmed = true;
-      } catch {}
-    }
-    setRetrying(false);
-    return subs;
-  };
+    return { score, max, papers: (rows as any[]).length };
+  }, [rows]);
+  const totalPct = totals.max > 0 ? (totals.score / totals.max) * 100 : 0;
 
   useEffect(() => {
     const r = storageGet("student_reg");
@@ -218,27 +91,16 @@ function ResultsPage() {
     const r = s.reg_no.toUpperCase();
     const { data } = await supabase
       .from("submissions")
-      .select("*, exams!inner(title, results_published, quiz_mode, revision_open)")
+      .select("*, exams!inner(title, results_published, quiz_mode)")
       .eq("reg_no", r)
       .order("submitted_at", { ascending: false });
-    const published = (data || []).filter((x: any) => x.exams.results_published);
+    // Only handed-in papers carry a mark. A row with no `submitted_at` is a paper
+    // still open on some phone; it must not appear as a score the student got.
+    const published = (data || []).filter(
+      (x: any) => x.exams.results_published && x.submitted_at != null,
+    );
     setRows(published);
-    const examIds = Array.from(new Set(published.map((x: any) => x.exam_id)));
-    if (examIds.length > 0) {
-      const { data: qs } = await supabase
-        .from("questions")
-        .select("*")
-        .in("exam_id", examIds)
-        .order("position");
-      const map: Record<string, any[]> = {};
-      (qs || []).forEach((q: any) => {
-        (map[q.exam_id] = map[q.exam_id] || []).push(q);
-      });
-      setQuestionsByExam(map);
-    }
-    const fixed = await retryGrading(published);
-    setRows([...fixed]);
-    const satIds = new Set(fixed.map((r: any) => r.exam_id));
+    const satIds = new Set(published.map((r: any) => r.exam_id));
     const { data: publishedExams } = await supabase
       .from("exams")
       .select("id, title, test_number, created_at")
@@ -246,30 +108,6 @@ function ResultsPage() {
       .order("created_at", { ascending: false });
     setMissedExams((publishedExams || []).filter((e: any) => !satIds.has(e.id)));
     setSearched(true);
-
-    if (s && s.semina && s.student_group) {
-      const groupExams = published.filter((x: any) => x.exams.quiz_mode === "group");
-      const totals: Record<string, { sum: number; max: number; count: number; title: string }> = {};
-      for (const ge of groupExams) {
-        const { data: mates } = await supabase
-          .from("students")
-          .select("reg_no")
-          .eq("semina", s.semina)
-          .eq("student_group", s.student_group);
-        const regs = (mates || []).map((m: any) => m.reg_no);
-        if (regs.length === 0) continue;
-        const { data: subs } = await supabase
-          .from("submissions")
-          .select("score, max_score")
-          .eq("exam_id", ge.exam_id)
-          .in("reg_no", regs);
-        const valid = (subs || []).filter((x: any) => x.score != null);
-        const sum = valid.reduce((a: number, x: any) => a + Number(x.score || 0), 0);
-        const max = valid.reduce((a: number, x: any) => a + Number(x.max_score || 0), 0);
-        totals[ge.exam_id] = { sum, max, count: valid.length, title: ge.exams.title };
-      }
-      setGroupTotals(totals);
-    }
   };
 
   /** Anzisha upya lango la uthibitisho kila utafutaji mpya. */
@@ -292,8 +130,6 @@ function ResultsPage() {
     resetGate();
     setRows([]);
     setMissedExams([]);
-    setQuestionsByExam({});
-    setGroupTotals({});
     const { rows: found, dbDown } = await findStudentsByQueryDetailed(reg);
     const results = found;
     if (dbDown) {
@@ -385,49 +221,13 @@ function ResultsPage() {
     await loadResults(student);
   };
 
-  const renderGiven = (q: any, given: any) => {
-    const text = formatAnswerForPaper(q.question_type, given);
-    if (!text) return <em className="text-muted-foreground">(hakuna jibu)</em>;
-    if (q.question_type === "matching") {
-      const entries = Object.entries(given as Record<string, string>);
-      return (
-        <ul className="text-sm space-y-0.5">
-          {entries.map(([k, v]) => (
-            <li key={k}>
-              <b>{k}</b> → {v}
-            </li>
-          ))}
-        </ul>
-      );
-    }
-    return <span>{text}</span>;
-  };
-  const renderCorrect = (q: any) => {
-    if (q.question_type === "matching") {
-      const entries = Object.entries((q.correct_answer || {}) as Record<string, string>);
-      return (
-        <ul className="text-sm space-y-0.5">
-          {entries.map(([k, v]) => (
-            <li key={k}>
-              <b>{k}</b> → {v}
-            </li>
-          ))}
-        </ul>
-      );
-    }
-    return <span>{String(q.correct_answer ?? "—")}</span>;
-  };
-
   return (
     <div className="min-h-screen bg-background">
       <SiteHeader />
       <main className="container mx-auto px-4 py-8 max-w-3xl">
         <Card className="mb-6">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              Angalia Matokeo Yako{" "}
-              {retrying && <RefreshCw className="h-4 w-4 animate-spin text-primary" />}
-            </CardTitle>
+            <CardTitle className="flex items-center gap-2">Angalia Matokeo Yako</CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
             <div className="flex flex-col gap-2 sm:flex-row">
@@ -598,280 +398,60 @@ function ResultsPage() {
         )}
 
         {!needsPin && totals.papers > 0 && (
-          <Card className="mb-6 border-2 border-primary/40 bg-gradient-to-br from-primary/10 to-transparent">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Trophy className="h-5 w-5 text-primary" /> Jumla ya alama zako
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl border border-primary/25 bg-background/70 p-3">
-                <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                  Jumla
+          <Card className="mb-6 overflow-hidden border-2 border-primary/40 bg-gradient-to-br from-primary/10 via-card to-secondary/10 shadow-[var(--shadow-float)]">
+            <CardContent className="flex flex-col items-center gap-6 p-6 sm:flex-row sm:justify-between">
+              <div className="text-center sm:text-left">
+                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-primary">
+                  Jumla ya alama zilizopo sasa
+                </p>
+                <div className="mt-2 flex items-baseline justify-center gap-1.5 sm:justify-start">
+                  <span className="text-5xl font-black tabular-nums text-primary">
+                    <AnimatedNumber value={totals.score} decimals={1} />
+                  </span>
+                  <span className="text-lg font-semibold text-muted-foreground">
+                    / {totals.max.toFixed(0)}
+                  </span>
                 </div>
-                <div className="text-2xl font-black tabular-nums text-primary">
-                  {totals.score.toFixed(1)}
-                  <span className="text-sm text-muted-foreground"> / {totals.max.toFixed(0)}</span>
-                </div>
-                <div className="text-[11px] text-muted-foreground">
-                  {totals.max > 0 ? ((totals.score / totals.max) * 100).toFixed(1) : "0"}%
-                </div>
+                <p className="mt-1 text-sm font-semibold text-muted-foreground">
+                  <AnimatedNumber value={totalPct} decimals={1} />%
+                </p>
               </div>
-              <div className="rounded-xl border border-border/60 bg-background/70 p-3">
-                <div className="text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                  Karatasi
-                </div>
-                <div className="text-2xl font-black tabular-nums">{totals.papers}</div>
-                <div className="text-[11px] text-muted-foreground">zilizotangazwa</div>
-              </div>
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3">
-                <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700">
-                  Majibu sahihi
-                </div>
-                <div className="text-2xl font-black tabular-nums text-emerald-700">
-                  {totals.right}
-                </div>
-                <div className="text-[11px] text-muted-foreground">umepata</div>
-              </div>
-              <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3">
-                <div className="text-[10px] font-bold uppercase tracking-wide text-destructive">
-                  Majibu yaliyokosa
-                </div>
-                <div className="text-2xl font-black tabular-nums text-destructive">
-                  {totals.wrong}
-                </div>
-                <div className="text-[11px] text-muted-foreground">rekebisha hapa chini</div>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {!needsPin && Object.keys(groupTotals).length > 0 && (
-          <Card className="mb-6 border-2 border-emerald-500/40 bg-gradient-to-br from-emerald-500/10 to-transparent">
-            <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Users className="h-5 w-5 text-emerald-600" /> Jumla ya Group ({student?.semina} •{" "}
-                {student?.student_group})
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {Object.entries(groupTotals).map(([id, g]) => (
-                <div
-                  key={id}
-                  className="flex justify-between items-center p-3 rounded-lg bg-background/60 border"
-                >
-                  <div>
-                    <div className="font-bold">{g.title}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {g.count} wanafunzi wamechangia
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-2xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400">
-                      {g.sum.toFixed(1)}
-                      <span className="text-sm text-muted-foreground"> / {g.max.toFixed(0)}</span>
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {g.max > 0 ? ((g.sum / g.max) * 100).toFixed(1) : 0}% (jumla)
-                    </div>
-                  </div>
-                </div>
-              ))}
+              <ScoreRing pct={totalPct} />
             </CardContent>
           </Card>
         )}
 
         {!needsPin && (
-          <div className="space-y-3">
+          <div className="stagger-grid space-y-3">
             {rows.map((r) => {
               const pct = r.max_score ? (Number(r.score) / Number(r.max_score)) * 100 : 0;
-              const pass = pct >= 50;
-              const isGroup = r.exams.quiz_mode === "group";
-              const qs = questionsByExam[r.exam_id] || [];
-              const evals = evaluateSubmission(r, qs);
-              const wrong = evals.filter((e) => !e.correct);
-              const right = evals.filter((e) => e.correct);
-              // The teacher opening the paper means the student wants to read it:
-              // show the answers straight away, with a button to fold them away.
-              const isOpen = open[r.id] ?? true;
               return (
-                <Card key={r.id} className="overflow-hidden">
-                  <div className={`h-1.5 ${pass ? "bg-primary" : "bg-destructive"}`} />
-                  <CardContent className="p-4">
-                    <div className="flex justify-between items-center gap-3">
-                      <div className="min-w-0">
-                        <div className="font-bold truncate flex items-center gap-2">
-                          {r.exams.title}
-                          {isGroup && (
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-bold">
-                              GROUP
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {new Date(r.submitted_at).toLocaleString()}
-                        </div>
-                        {r.gps_distance_m != null && (
-                          <div className="mt-0.5 text-xs text-muted-foreground inline-flex items-center gap-1">
-                            <MapPin className="h-3 w-3" />
-                            Ulikuwa {Math.round(Number(r.gps_distance_m))} m kutoka kituo
-                            {r.gps_radius_m != null &&
-                              ` (uliokubaliwa ${Math.round(Number(r.gps_radius_m))} m)`}
-                          </div>
-                        )}
-                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold">
-                            <CheckCircle2 className="h-3 w-3" /> Sahihi: {right.length}
-                          </span>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-destructive/15 text-destructive font-bold">
-                            <XCircle className="h-3 w-3" /> Makosa: {wrong.length}
-                          </span>
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-muted text-muted-foreground">
-                            Jumla maswali: {evals.length}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="flex items-center gap-2 justify-end">
-                          <Trophy
-                            className={`h-5 w-5 ${pass ? "text-primary" : "text-muted-foreground"}`}
-                          />
-                          <span className="text-3xl font-extrabold tabular-nums">
-                            {r.score != null ? Number(r.score).toFixed(1) : "-"}
-                            <span className="text-sm text-muted-foreground">
-                              {" "}
-                              / {r.max_score ?? "-"}
-                            </span>
-                          </span>
-                        </div>
-                        <span
-                          className={`inline-block mt-1 px-2 py-0.5 rounded text-xs font-bold ${pass ? "bg-primary/15 text-primary" : "bg-destructive/15 text-destructive"}`}
-                        >
-                          {pct.toFixed(1)}% {pass ? "FAULU" : "FELI"}
+                <Card
+                  key={r.id}
+                  className="overflow-hidden transition-shadow duration-300 hover:shadow-[var(--shadow-float)]"
+                >
+                  <CardContent className="flex items-center justify-between gap-3 p-4">
+                    <div className="min-w-0">
+                      <div className="truncate font-bold">{r.exams.title}</div>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <div className="text-3xl font-extrabold tabular-nums text-primary">
+                        {r.score != null ? Number(r.score).toFixed(1) : "-"}
+                        <span className="text-sm font-semibold text-muted-foreground">
+                          {" "}
+                          / {r.max_score ?? "-"}
                         </span>
                       </div>
-                    </div>
-
-                    {evals.length > 0 &&
-                      (r.exams.revision_open ? (
-                        <button
-                          onClick={() => setOpen((o) => ({ ...o, [r.id]: !(o[r.id] ?? true) }))}
-                          className="mt-3 w-full flex items-center justify-center gap-1 text-xs font-bold text-primary py-2 rounded bg-primary/10 hover:bg-primary/20 transition"
-                        >
-                          {isOpen ? (
-                            <>
-                              <ChevronUp className="h-3 w-3" /> Ficha muhtasari
-                            </>
-                          ) : (
-                            <>
-                              <ChevronDown className="h-3 w-3" /> Angalia makosa na majibu sahihi
-                            </>
-                          )}
-                        </button>
-                      ) : (
-                        <div className="mt-3 flex w-full items-center justify-center gap-1.5 rounded bg-muted py-2 text-xs font-semibold text-muted-foreground">
-                          <Lock className="h-3 w-3" /> Marudio bado yamefungwa na mwalimu
-                        </div>
-                      ))}
-
-                    {isOpen && r.exams.revision_open && (
-                      <div className="mt-3 space-y-2">
-                        {evals.map((e, i) => {
-                          const fb = (r.ai_feedback || {})[e.q.id];
-                          const isShort = e.q.question_type === "short_answer";
-                          const autoFilled = fb?.aiAutoFilled;
-                          return (
-                            <div
-                              key={e.q.id}
-                              className={`p-3 rounded-lg border-l-4 ${e.correct ? "border-l-emerald-500 bg-emerald-500/5" : "border-l-destructive bg-destructive/5"}`}
-                            >
-                              <div className="flex items-start justify-between gap-2">
-                                <div className="font-semibold text-sm flex items-center gap-2">
-                                  {e.correct ? (
-                                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                                  ) : (
-                                    <XCircle className="h-4 w-4 text-destructive shrink-0" />
-                                  )}
-                                  Swali {i + 1}
-                                  {autoFilled && (
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/20 text-primary inline-flex items-center gap-0.5">
-                                      <Sparkles className="h-2.5 w-2.5" /> AI ilijaza
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="text-xs font-mono text-muted-foreground shrink-0">
-                                  {isShort
-                                    ? `${(fb?.score || 0).toFixed(1)}/${Number(e.q.points ?? 0)}`
-                                    : e.correct
-                                      ? `${Number(e.q.points ?? 0)}/${Number(e.q.points ?? 0)}`
-                                      : `${((e.partial || 0) * Number(e.q.points ?? 0)).toFixed(1)}/${Number(e.q.points ?? 0)}`}
-                                </span>
-                              </div>
-                              <p className="text-sm mt-1 mb-2">{e.q.body}</p>
-                              <div className="grid sm:grid-cols-2 gap-2 text-sm">
-                                <div className="p-2 rounded bg-background/70 border">
-                                  <div className="text-[10px] uppercase text-muted-foreground font-bold mb-0.5">
-                                    Jibu lako
-                                  </div>
-                                  {renderGiven(e.q, e.given)}
-                                </div>
-                                <div className="p-2 rounded bg-emerald-500/10 border border-emerald-500/30">
-                                  <div className="text-[10px] uppercase text-emerald-700 dark:text-emerald-300 font-bold mb-0.5 flex items-center gap-1">
-                                    <BookOpen className="h-3 w-3" /> Jibu sahihi
-                                  </div>
-                                  {renderCorrect(e.q)}
-                                </div>
-                              </div>
-                              {fb?.feedback && (
-                                <div className="mt-2 text-xs rounded-md bg-background/60 border p-2 text-foreground/80">
-                                  <b>Sababu (AI):</b> {fb.feedback}
-                                </div>
-                              )}
-                              {(() => {
-                                const ref = referenceFor(e.q);
-                                if (!ref) return null;
-                                return (
-                                  <div className="mt-2 text-xs rounded-md bg-primary/5 border border-primary/20 p-2 space-y-1">
-                                    <div className="font-bold text-primary">
-                                      Maana halisi ya jibu
-                                    </div>
-                                    <p className="text-foreground/80">
-                                      {ref.meaning || ref.answer}
-                                    </p>
-                                    {ref.verses.length > 0 && (
-                                      <div className="flex flex-wrap items-center gap-1 pt-1">
-                                        <span className="text-muted-foreground">
-                                          Vyanzo vya Qur'an:
-                                        </span>
-                                        {ref.verses.map((v) => (
-                                          <a
-                                            key={v}
-                                            href={quranUrl(v)}
-                                            target="_blank"
-                                            rel="noreferrer"
-                                            className="underline text-primary"
-                                          >
-                                            {v}
-                                          </a>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-                                );
-                              })()}
-                            </div>
-                          );
-                        })}
+                      <div className="text-xs font-semibold text-muted-foreground">
+                        {pct.toFixed(1)}%
                       </div>
-                    )}
+                    </div>
                   </CardContent>
                 </Card>
               );
             })}
           </div>
         )}
-
-        {!needsPin && student && <PracticeReview regNo={student.reg_no} />}
 
         {!needsPin && missedExams.length > 0 && (
           <div className="mt-8 space-y-3">
@@ -925,6 +505,97 @@ function ResultsPage() {
           </Card>
         )}
       </main>
+    </div>
+  );
+}
+
+/**
+ * A number that counts up once, then stays put. The mark is the teacher's; the
+ * animation only reveals it. `prefers-reduced-motion` renders the final value at
+ * once, so a student who asked for quiet is not made to wait for it.
+ */
+function AnimatedNumber({ value, decimals = 0 }: { value: number; decimals?: number }) {
+  const [shown, setShown] = useState(0);
+
+  useEffect(() => {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setShown(value);
+      return;
+    }
+    let raf = 0;
+    const started = performance.now();
+    const duration = 900;
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - started) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setShown(value * eased);
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value]);
+
+  return <>{shown.toFixed(decimals)}</>;
+}
+
+/** The animated ring behind the total: one sweep, no colour beyond the theme. */
+function ScoreRing({ pct }: { pct: number }) {
+  const size = 132;
+  const stroke = 12;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const clamped = Math.min(100, Math.max(0, pct));
+  const [offset, setOffset] = useState(circumference);
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() =>
+      setOffset(circumference - (clamped / 100) * circumference),
+    );
+    return () => cancelAnimationFrame(id);
+  }, [clamped, circumference]);
+
+  return (
+    <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <div className="absolute inset-3 rounded-full bg-primary/10 blur-xl" />
+      <svg
+        width={size}
+        height={size}
+        className="relative"
+        style={{ transform: "rotate(-90deg)", transformOrigin: "center" }}
+        aria-hidden="true"
+      >
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          style={{ stroke: "var(--muted)" }}
+          strokeWidth={stroke}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          style={{
+            stroke: "var(--primary)",
+            transition: "stroke-dashoffset 1100ms var(--ease-out-quint)",
+          }}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="text-2xl font-black tabular-nums text-primary">
+          <AnimatedNumber value={pct} decimals={1} />%
+        </span>
+        <span className="text-[9px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
+          Asilimia
+        </span>
+      </div>
     </div>
   );
 }
