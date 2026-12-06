@@ -23,6 +23,7 @@ import { verifyStudentByPhone } from "@/lib/studentAccount";
 import { StudentMatchesPicker } from "@/components/StudentMatchesPicker";
 import { formatAcademicSummary } from "@/lib/academicTargeting";
 import { testLabel } from "@/lib/examCatalog";
+import { formatAnswerForPaper } from "@/lib/examQuestions";
 import { toast } from "@/lib/toast";
 import { storageGet, storageSet } from "@/lib/safe-storage";
 
@@ -41,6 +42,9 @@ function ResultsPage() {
   const [regNo, setRegNo] = useState("");
   const [student, setStudent] = useState<any>(null);
   const [rows, setRows] = useState<any[]>([]);
+  // The teacher's answer key, only for papers whose revision switch is open.
+  // Keyed by exam id so each result card can render its own answers below it.
+  const [revisionQuestions, setRevisionQuestions] = useState<Record<string, any[]>>({});
   const [matches, setMatches] = useState<any[]>([]);
   const [searched, setSearched] = useState(false);
   // Published papers the student has no submission for. The page answers "what did
@@ -58,7 +62,9 @@ function ResultsPage() {
   const [verificationCode, setVerificationCode] = useState("");
 
   // The marks only. The teacher owns the score; this page never recalculates or
-  // rewrites it, and it never shows questions or answers.
+  // rewrites it. When the teacher opens revision, the answer key appears below
+  // the mark: the teacher's answers, never the student's own answers and never a
+  // right/wrong breakdown.
   const totals = useMemo(() => {
     let score = 0;
     let max = 0;
@@ -89,17 +95,44 @@ function ResultsPage() {
     setRegNo(s.reg_no);
     storageSet("student_reg", s.reg_no);
     const r = s.reg_no.toUpperCase();
-    const { data } = await supabase
-      .from("submissions")
-      .select("*, exams!inner(title, results_published, quiz_mode)")
-      .eq("reg_no", r)
-      .order("submitted_at", { ascending: false });
+    const query = (select: string) =>
+      supabase
+        .from("submissions")
+        .select(select)
+        .eq("reg_no", r)
+        .order("submitted_at", { ascending: false });
+    // `revision_open` arrives with a migration; if this database does not have
+    // it yet the whole select fails, so fall back to the lean shape and treat
+    // revision as closed rather than losing the marks.
+    let { data, error } = await query(
+      "*, exams!inner(title, results_published, revision_open, quiz_mode)",
+    );
+    if (error && /revision_open/i.test(error.message ?? "")) {
+      ({ data } = await query("*, exams!inner(title, results_published, quiz_mode)"));
+    }
     // Only handed-in papers carry a mark. A row with no `submitted_at` is a paper
     // still open on some phone; it must not appear as a score the student got.
     const published = (data || []).filter(
       (x: any) => x.exams.results_published && x.submitted_at != null,
     );
     setRows(published);
+
+    const revisionIds = [
+      ...new Set(published.filter((x: any) => x.exams.revision_open).map((x: any) => x.exam_id)),
+    ] as string[];
+    if (revisionIds.length === 0) {
+      setRevisionQuestions({});
+    } else {
+      const { data: questions } = await supabase
+        .from("questions")
+        .select("id, exam_id, question_type, body, points, correct_answer")
+        .in("exam_id", revisionIds)
+        .order("position");
+      const map: Record<string, any[]> = {};
+      for (const q of questions || []) (map[(q as any).exam_id] ||= []).push(q);
+      setRevisionQuestions(map);
+    }
+
     const satIds = new Set(published.map((r: any) => r.exam_id));
     const { data: publishedExams } = await supabase
       .from("exams")
@@ -130,6 +163,7 @@ function ResultsPage() {
     resetGate();
     setRows([]);
     setMissedExams([]);
+    setRevisionQuestions({});
     const { rows: found, dbDown } = await findStudentsByQueryDetailed(reg);
     const results = found;
     if (dbDown) {
@@ -425,27 +459,62 @@ function ResultsPage() {
           <div className="stagger-grid space-y-3">
             {rows.map((r) => {
               const pct = r.max_score ? (Number(r.score) / Number(r.max_score)) * 100 : 0;
+              // Only the teacher's own answers. A question the teacher has not
+              // answered is left out rather than replaced with a bank guess: the
+              // student is reading the teacher's key, not a second opinion.
+              const revision = (revisionQuestions[r.exam_id] || [])
+                .map((q, index) => ({
+                  q,
+                  index,
+                  answer: formatAnswerForPaper(q.question_type || "", q.correct_answer),
+                }))
+                .filter((x) => x.answer);
               return (
                 <Card
                   key={r.id}
                   className="overflow-hidden transition-shadow duration-300 hover:shadow-[var(--shadow-float)]"
                 >
-                  <CardContent className="flex items-center justify-between gap-3 p-4">
-                    <div className="min-w-0">
-                      <div className="truncate font-bold">{r.exams.title}</div>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <div className="text-3xl font-extrabold tabular-nums text-primary">
-                        {r.score != null ? Number(r.score).toFixed(1) : "-"}
-                        <span className="text-sm font-semibold text-muted-foreground">
-                          {" "}
-                          / {r.max_score ?? "-"}
-                        </span>
+                  <CardContent className="p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="truncate font-bold">{r.exams.title}</div>
                       </div>
-                      <div className="text-xs font-semibold text-muted-foreground">
-                        {pct.toFixed(1)}%
+                      <div className="shrink-0 text-right">
+                        <div className="text-3xl font-extrabold tabular-nums text-primary">
+                          {r.score != null ? Number(r.score).toFixed(1) : "-"}
+                          <span className="text-sm font-semibold text-muted-foreground">
+                            {" "}
+                            / {r.max_score ?? "-"}
+                          </span>
+                        </div>
+                        <div className="text-xs font-semibold text-muted-foreground">
+                          {pct.toFixed(1)}%
+                        </div>
                       </div>
                     </div>
+                    {r.exams.revision_open && revision.length > 0 && (
+                      <details className="mt-3 border-t pt-3">
+                        <summary className="cursor-pointer text-sm font-bold text-primary">
+                          Marudio: majibu ya mwalimu
+                        </summary>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          Majibu haya ni ya mwalimu. Yamewekwa ili uelewe, si kukariri.
+                        </p>
+                        <ol className="mt-2 space-y-3">
+                          {revision.map(({ q, index, answer }) => (
+                            <li key={q.id}>
+                              <p className="whitespace-pre-wrap text-sm font-semibold">
+                                {index + 1}. {q.body}
+                              </p>
+                              <p className="mt-1 whitespace-pre-wrap rounded-lg bg-emerald-500/10 px-3 py-2 text-sm text-emerald-800 dark:text-emerald-300">
+                                <span className="font-bold">Jibu: </span>
+                                {answer}
+                              </p>
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    )}
                   </CardContent>
                 </Card>
               );

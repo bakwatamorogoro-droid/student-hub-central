@@ -36,11 +36,13 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { saveAs } from "file-saver";
 import { resultRows } from "@/lib/resultRows";
 import { testLabel } from "@/lib/examCatalog";
 import { resultCsv, resultDocxBlob, resultPdf, resultXlsx } from "@/lib/resultExports";
 import { setExamResultsPublished } from "@/lib/appeals";
+import { setRevisionOpen } from "@/lib/revision";
 import {
   TeacherRevisionDialog,
   type TeacherRevisionExam,
@@ -203,6 +205,18 @@ function Page() {
     );
   };
 
+  const toggleRevision = async (open: boolean) => {
+    if (!current) return;
+    const res = await setRevisionOpen(examId, open);
+    if (res === null) return toast.error("Imeshindikana kubadilisha marudio.");
+    setExams(exams.map((e) => (e.id === examId ? { ...e, revision_open: open } : e)));
+    toast.success(
+      open
+        ? "Marudio yamefunguliwa — mwanafunzi anaona majibu ya mwalimu"
+        : "Marudio yamefungwa — mwanafunzi haoni majibu",
+    );
+  };
+
   const deleteSubmission = async (s: any) => {
     if (
       !(await confirmAction(`Futa jibu la ${s.students?.full_name || s.reg_no}?`, "Haitarudishwa."))
@@ -334,6 +348,15 @@ function Page() {
                 >
                   <BookOpenCheck className="h-4 w-4" /> Majibu sahihi
                 </Button>
+                <div className="flex items-center gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs font-semibold">
+                  <BookOpenCheck className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>Marudio (majibu)</span>
+                  <Switch
+                    aria-label="Marudio (majibu)"
+                    checked={!!current?.revision_open}
+                    onCheckedChange={(v) => void toggleRevision(v)}
+                  />
+                </div>
               </>
             )}
           </div>

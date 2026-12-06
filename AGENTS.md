@@ -2904,12 +2904,13 @@ of that arithmetic; the page ticks it once a second and the tests pin its edges
 - A paper published before the column existed has no start time; the window is
   then treated as open rather than punishing the student for our missing data.
 
-### Publishing a paper shows the marks, and nothing else
+### Publishing a paper shows the marks, and opens the teacher's answer key
 
 `setExamResultsPublished` writes `results_published`, `results_published_at` and
-`revision_open` together so the flags cannot drift. The student page reads only
-`results_published`: publishing means "the mark may be seen", and there is no
-question or answer view behind it.
+`revision_open` together so the flags cannot drift. Publishing a paper therefore
+sends the marks **and** opens the answer key. The teacher can close the key
+without hiding the marks: the **Marudio (majibu)** switch on `/admin/submissions`
+writes only `revision_open`.
 
 **Every publish path must use it.** `/admin/submissions` used to write only
 `results_published`, so a teacher who published from there sent the marks out
@@ -2929,18 +2930,27 @@ publishes the marks.
   correct ones ticked, the stored `correct_answer`, and for a written answer with
   no stored answer the knowledge bank's model answer plus its key points. The
   button is on `/admin/submissions` **and** `/admin/revision`, so the answer sheet
-  is one click from the marks. It is not on `/results`; the student page never
-  imports it. Its label says which layer produced the answer, so a bank model
-  answer is never passed off as the teacher's own.
-- The teacher's answer sheet exists so the teacher can explain _why_ an answer is
-  right. It is not a student revision page: the owner's rule is understanding, not
-  memorising the paper.
+  is one click from the marks. The dialog itself is not on `/results`; the student
+  page renders the shorter key described below instead. Its label says which layer
+  produced the answer, so a bank model answer is never passed off as the teacher's
+  own.
+- The teacher's answer sheet (`TeacherRevisionDialog`) is the full view: options
+  with the correct ones ticked, the stored answer, and the bank model answer when
+  none is stored. The student's section is the short version: the question and
+  the teacher's stored answer only. The owner's rule is understanding, not
+  memorising the paper, so the copy says so.
+- `/results` reads `revision_open` too. When it is true, each result card carries
+  a collapsed **Marudio: majibu ya mwalimu** section under the mark: every
+  question the teacher has answered, with that stored answer. It is the teacher's
+  key only — a question with no stored `correct_answer` is left out rather than
+  filled from the bank, and the student's own answers and any right/wrong count
+  are still never shown.
 - `/results` is deliberately minimal: each published paper is a card with its
   title, `score / max_score` and percentage. No date, no "Sahihi / Makosa / Jumla
-  maswali" chips, no "FELI / FAULU" label, no per-question review. The total card
-  shows the summed mark and its percentage, with an animated ring and a count-up
-  (`AnimatedNumber`, `ScoreRing` in `results.tsx`). Both honour
-  `prefers-reduced-motion`.
+  maswali" chips, no "FELI / FAULU" label, and no view of the student's own
+  answers. The total card shows the summed mark and its percentage, with an
+  animated ring and a count-up (`AnimatedNumber`, `ScoreRing` in `results.tsx`).
+  Both honour `prefers-reduced-motion`.
 - A paper is listed only when `submitted_at` is set; a row with no `submitted_at`
   is a paper still open on some phone.
 - The page never calls `retryGrading` or writes `submissions.score`. A paper with
