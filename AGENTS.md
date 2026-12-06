@@ -2919,19 +2919,19 @@ only writer; `setExamResultsPublished` also runs it through
 `retryWithoutMissingColumns`, so a database without `revision_open` still
 publishes the marks.
 
-- `/admin/revision` (menu label **Matokeo**) lists papers where `published` **or**
-  `results_published` is true, and carries one switch per paper: "Alama
-  zinaonekana". It also shows the taker count and the 24-hour appeal deadline.
-  There is no revision switch in the UI.
-- Each paper also has a **Majibu sahihi** button that opens
+- The sidebar's **Matokeo** entry is `/admin/submissions`, the screen where the
+  teacher reads the marks. It carries the publish switch and the 24-hour appeal
+  deadline. `/admin/revision` still exists as a direct route with the same flags,
+  but it is no longer a second "Matokeo" menu item — two identical labels sent the
+  teacher to two different pages.
+- The results page also has a **Majibu sahihi** button that opens
   `TeacherRevisionDialog` (`src/components/`): every question, its options with the
   correct ones ticked, the stored `correct_answer`, and for a written answer with
   no stored answer the knowledge bank's model answer plus its key points. The
-  button is on `/admin/revision` **and** `/admin/submissions` — the two screens
-  where the teacher looks at results — so the answer sheet is one click from the
-  marks. It is not on `/results`; the student page never imports it. Its label
-  says which layer produced the answer, so a bank model answer is never passed off
-  as the teacher's own.
+  button is on `/admin/submissions` **and** `/admin/revision`, so the answer sheet
+  is one click from the marks. It is not on `/results`; the student page never
+  imports it. Its label says which layer produced the answer, so a bank model
+  answer is never passed off as the teacher's own.
 - The teacher's answer sheet exists so the teacher can explain _why_ an answer is
   right. It is not a student revision page: the owner's rule is understanding, not
   memorising the paper.
