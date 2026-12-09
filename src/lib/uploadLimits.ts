@@ -75,3 +75,14 @@ export function budgetProblem(usedBytes: number, addBytes: number): string | nul
     MONTHLY_BUDGET_BYTES,
   )}. Space iliyobaki ni ${formatSize(left)} — jaribu tena mwezi ujao au futa faili za zamani.`;
 }
+
+/**
+ * What the conversion did, in the words of the admin who will read it.
+ * Returns null when nothing was saved, so the caller can keep its plain
+ * "imepakiwa" message instead of printing a pointless "0%".
+ */
+export function conversionNote(originalBytes: number, finalBytes: number): string | null {
+  if (originalBytes <= 0 || finalBytes >= originalBytes) return null;
+  const saved = Math.round((1 - finalBytes / originalBytes) * 100);
+  return `Picha imepunguzwa: ${formatSize(originalBytes)} → ${formatSize(finalBytes)} (-${saved}%)`;
+}

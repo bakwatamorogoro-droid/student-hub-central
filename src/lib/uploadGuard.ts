@@ -17,7 +17,7 @@ export interface StorageUsage {
 }
 
 export type PreparedUpload =
-  | { ok: true; file: File; compressed: boolean }
+  | { ok: true; file: File; compressed: boolean; originalBytes: number; bytes: number }
   | { ok: false; message: string };
 
 /** What the bucket holds this month, or null when the database cannot say. */
@@ -125,17 +125,30 @@ export async function prepareUpload(
 ): Promise<PreparedUpload> {
   let ready = file;
   let compressed = false;
+  let undecodable = false;
   if (options.compress !== false && isImageUpload(file)) {
     try {
       ready = await compressImage(file);
       compressed = ready !== file;
     } catch {
-      // No canvas (or an undecodable image): the size gate below still decides.
+      // No canvas, or a format the browser cannot decode (HEIC on Android).
+      // The size gate below still decides; the message just says why.
+      undecodable = true;
     }
   }
 
   const tooBig = sizeProblem(ready);
-  if (tooBig) return { ok: false, message: tooBig };
+  if (tooBig) {
+    if (undecodable) {
+      return {
+        ok: false,
+        message:
+          "Picha hii haisomeki kwenye kivinjari hiki — mara nyingi ni HEIC ya iPhone. " +
+          "Ibadilishe kuwa JPEG au PNG kisha ujaribu tena.",
+      };
+    }
+    return { ok: false, message: tooBig };
+  }
 
   const usage = await storageUsage();
   if (usage) {
@@ -143,5 +156,5 @@ export async function prepareUpload(
     if (overBudget) return { ok: false, message: overBudget };
   }
 
-  return { ok: true, file: ready, compressed };
+  return { ok: true, file: ready, compressed, originalBytes: file.size, bytes: ready.size };
 }

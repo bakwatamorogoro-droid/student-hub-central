@@ -3104,3 +3104,7 @@ it at the quota:
   input, refreshed after each upload, so the teacher can see the budget before it runs out.
 - Raising a limit means changing the constant **and** the bucket: `PUT /storage/v1/bucket/exam-media`
   with `file_size_limit` is the backstop that holds even when someone calls the storage API directly.
+- The conversion is reported, not silent: `conversionNote()` turns "4 MB → 420 KB (-90%)" into the
+  success toast, so the admin sees that the picture was shrunk rather than wondering why it looks
+  different. A format the browser cannot decode (HEIC on Android) is named in the error, because
+  "picha haisomeki" alone sends people to the wrong fix.

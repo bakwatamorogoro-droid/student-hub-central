@@ -8,6 +8,7 @@ import {
   formatSize,
   isImageUpload,
   limitFor,
+  conversionNote,
   sizeProblem,
 } from "./uploadLimits.ts";
 
@@ -53,4 +54,14 @@ test("sizes read the way an admin writes them", () => {
   assert.equal(formatSize(MAX_IMAGE_BYTES), "500 KB");
   assert.equal(formatSize(MONTHLY_BUDGET_BYTES), "500 MB");
   assert.equal(formatSize(15 * 1024 * 1024), "15 MB");
+});
+
+test("the conversion is reported with both sizes and the saving", () => {
+  assert.equal(conversionNote(4 * 1024 * 1024, 420 * 1024), "Picha imepunguzwa: 4 MB → 420 KB (-90%)");
+  assert.equal(conversionNote(600 * 1024, 480 * 1024), "Picha imepunguzwa: 600 KB → 480 KB (-20%)");
+});
+
+test("a picture that was already small gets no note", () => {
+  assert.equal(conversionNote(400 * 1024, 400 * 1024), null);
+  assert.equal(conversionNote(0, 100), null);
 });

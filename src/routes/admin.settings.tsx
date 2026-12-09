@@ -15,7 +15,12 @@ import { retryWithoutMissingColumns } from "@/lib/schema-retry";
 import { ACADEMIC_YEARS, SEMESTERS, isSemesterActive } from "@/lib/academicTargeting";
 import { uploadContentType } from "@/lib/uploadContentType";
 import { prepareUpload, storageUsage, type StorageUsage } from "@/lib/uploadGuard";
-import { MAX_IMAGE_BYTES, MONTHLY_BUDGET_BYTES, formatSize } from "@/lib/uploadLimits";
+import {
+  MAX_IMAGE_BYTES,
+  MONTHLY_BUDGET_BYTES,
+  conversionNote,
+  formatSize,
+} from "@/lib/uploadLimits";
 import {
   Select,
   SelectContent,
@@ -211,7 +216,7 @@ function Page() {
     setNewAnn((p) => ({ ...p, image_url: data.publicUrl }));
     setUploadingImg(false);
     storageUsage().then(setUsage);
-    toast.success("Picha imepakiwa");
+    toast.success(conversionNote(prepared.originalBytes, prepared.bytes) ?? "Picha imepakiwa");
   };
   const delAnn = async (id: string) => {
     await supabase.from("announcements").delete().eq("id", id);
