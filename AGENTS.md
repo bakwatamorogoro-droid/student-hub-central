@@ -587,7 +587,22 @@ check_in_date, gps_lat, gps_lng, distance_m, status`. There is no `session_id`, 
   `method`. The real `students` columns do **not** include `auth_user_id` or `semester` — an earlier
   revision of this feature selected both and was broken.
 
-### Testing SQL before shipping it
+### Moving the data to another Postgres
+
+The app reads PostgREST (`supabase.from(...)`, RLS, storage buckets), so the
+database and the API layer move together. Only the data copy is mechanical:
+
+```
+SUPABASE_MANAGEMENT_TOKEN=sbp_... SUPABASE_PROJECT_REF=<ref> node scripts/dump-supabase.mjs out/dump
+NEON_DATABASE_URL=postgres://... node scripts/load-neon.mjs out/dump
+```
+
+`dump-supabase.mjs` goes through the Management API, so it needs no database
+password. `load-neon.mjs` expects the schema to exist already (build it from
+`drizzle/migrations` and `supabase/migrations`), loads each table with triggers
+off, then advances every sequence and compares row counts with the dump.
+
+## Testing SQL before shipping it
 
 The SQL is verified against a real Postgres, not by reading it. Start one and run the harness:
 
