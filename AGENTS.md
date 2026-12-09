@@ -3048,3 +3048,33 @@ sheets", never "how many students". The dashboard used to print 3,738 under
 - `exam_taker_counts()` stays a paper count, and the labels that show it say
   "Majibu" (submissions), not "waliofanya". Keep the wording and the arithmetic
   in step — a number is only right if its label asks the same question.
+
+## Moving the data to a new Supabase project
+
+The old project (`weiwabywirhoxiyyjkko`) went inactive and cannot be revived, so the app now
+points at `lyramuxhguiljfarzzfe` ("Swift Update Hub"). The transfer is repeatable with three
+scripts and one secret:
+
+```bash
+node scripts/inspect-dump.ts backup/app.sql                 # schemas, tables, rows, policies
+node scripts/supabase-dump-to-neon.ts backup/app.sql backup/sb.sql --supabase
+node scripts/apply-sql-via-api.ts lyramuxhguiljfarzzfe backup/sb.sql
+```
+
+- `--supabase` keeps policies, `ROW LEVEL SECURITY` switches and grants, because the target has
+  `auth.uid()` and the `anon`/`authenticated` roles. The default mode strips them for plain
+  Postgres (Neon), where they cannot work.
+- A `pg_dumpall` cluster dump holds `template1` first. Slice from the `\connect postgres` line
+  (`sed -n '191,$p'`) before sanitising, or the template database leaks in.
+- `apply-sql-via-api.ts` needs `SUPABASE_MANAGEMENT_TOKEN` (a `sbp_…` personal access token) and
+  no database password. It batches by bytes, splits wide `INSERT`s on tuple boundaries (the API
+  answers `413` above ~60 KB), and retries transport errors — a failed batch is rolled back, so
+  fix the statement and re-run from a clean schema.
+- `CREATE PUBLICATION supabase_realtime` and `…_messages_publication` already exist on a new
+  project; drop those two lines from the dump or the whole batch aborts.
+- Media lives in the `exam-media` bucket (public). The app builds URLs with `getPublicUrl()`, so
+  uploading the same paths is enough; only three columns store absolute URLs
+  (`pdf_submissions.file_url`, `study_images.image_url`, `announcements.pdf_url`) and they need
+  the host swapped.
+- `auth.users` in the dump is empty — staff sign in with the credentials in
+  `public.app_settings`, not Supabase Auth, so there is nothing to restore there.

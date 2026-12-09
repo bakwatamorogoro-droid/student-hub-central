@@ -16,7 +16,11 @@ if (!input) {
   process.exit(1);
 }
 
-const output = process.argv[3] ?? input.replace(/\.sql$/i, "") + ".neon.sql";
+const target = process.argv.includes("--supabase") ? "supabase" : "postgres";
+const output =
+  process.argv[3] && !process.argv[3].startsWith("--")
+    ? process.argv[3]
+    : input.replace(/\.sql$/i, "") + ".neon.sql";
 const raw = await readFile(input, "utf8");
 
 if (raw.startsWith("PGDMP")) {
@@ -31,12 +35,12 @@ if (raw.startsWith("PGDMP")) {
   process.exit(2);
 }
 
-const { sql, removed, insertedBlocks } = sanitizeSupabaseDump(raw);
+const { sql, removed, insertedBlocks } = sanitizeSupabaseDump(raw, target);
 await writeFile(output, sql);
 
 const counts = summariseRemoved(removed);
 const lines = [
-  `Input:  ${input}`,
+  `Input:  ${input} (target: ${target})`,
   `Output: ${output}`,
   `COPY blocks turned into INSERTs: ${insertedBlocks}`,
   "",

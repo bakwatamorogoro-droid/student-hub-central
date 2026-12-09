@@ -85,3 +85,26 @@ test("splitStatements keeps semicolons inside strings and comments", () => {
   assert.equal(tokens.length, 2);
   assert.match(tokens[0].text, /'x;y'/);
 });
+
+test("supabase mode keeps policies, RLS and grants", () => {
+  const { sql } = sanitizeSupabaseDump(dump, "supabase");
+  assert.match(sql, /CREATE POLICY "read own"/);
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /GRANT ALL ON TABLE public\.students TO anon/);
+  assert.doesNotMatch(sql, /CREATE ROLE/);
+  assert.doesNotMatch(sql, /CREATE SCHEMA auth/);
+});
+
+test("COPY headers with quoted column names keep one pair of quotes", () => {
+  const tokens = splitStatements(`COPY public.questions (id, "position") FROM stdin;\n1\t2\n\\.\n`);
+  assert.equal(tokens[0].copy?.length, 1);
+});
+
+test("pg_dump comments above a statement do not hide its keyword", () => {
+  const tokens = splitStatements(
+    `--\n-- Name: students; Type: TABLE\n--\nCREATE TABLE public.students (id int);\n--\n-- Data for Name: students\n--\nCOPY public.students (id) FROM stdin;\n1\n\\.\n`,
+  );
+  const nonEmpty = tokens.filter((t) => t.text.trim().length > 0);
+  assert.equal(nonEmpty.length, 2);
+  assert.equal(nonEmpty[1].copy?.length, 1);
+});

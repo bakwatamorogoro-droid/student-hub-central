@@ -47,11 +47,42 @@ const KEPT_EXTENSIONS = [
 ];
 
 const KEPT_SCHEMA = new Set(SUPABASE_SCHEMAS);
-const INSERT_BATCH = 500;
+const INSERT_BATCH = 200;
 
 export type RemovedStatement = { kind: string; head: string };
 
+/**
+ * "postgres" strips everything Supabase-specific (Neon and other plain
+ * Postgres). "supabase" keeps policies, RLS switches and grants, because a
+ * Supabase project has `auth.uid()` and the `anon`/`authenticated` roles that
+ * make them work — only the objects Supabase already owns are dropped.
+ */
+export type DumpMode = "postgres" | "supabase";
+
 const head = (stmt: string) => stmt.replace(/\s+/g, " ").trim().slice(0, 120);
+
+/**
+ * `pg_dump` puts `-- Name: …; Type: …` above every object, so a statement
+ * rarely starts with its keyword. Classification has to look past those.
+ */
+export function stripLeadingComments(text: string): string {
+  let out = text.trimStart();
+  for (;;) {
+    if (out.startsWith("--")) {
+      const end = out.indexOf("\n");
+      if (end === -1) return "";
+      out = out.slice(end + 1).trimStart();
+      continue;
+    }
+    if (out.startsWith("/*")) {
+      const end = out.indexOf("*/");
+      if (end === -1) return "";
+      out = out.slice(end + 2).trimStart();
+      continue;
+    }
+    return out;
+  }
+}
 
 const schemaOf = (name: string) => {
   const clean = name.replace(/"/g, "");
@@ -60,13 +91,18 @@ const schemaOf = (name: string) => {
 };
 
 /** Why a statement must not run on Neon, or null when it is fine. */
-function dropReason(stmt: string): string | null {
-  const s = stmt.trim();
+function dropReason(stmt: string, mode: DumpMode = "postgres"): string | null {
+  const s = stripLeadingComments(stmt);
 
-  if (/^(CREATE|ALTER|DROP)\s+ROLE\b/i.test(s)) return "role";
-  if (/^(GRANT|REVOKE)\b/i.test(s)) return "privilege";
+  if (
+    mode === "supabase"
+      ? /^(CREATE|DROP)\s+ROLE\b/i.test(s)
+      : /^(CREATE|ALTER|DROP)\s+ROLE\b/i.test(s)
+  )
+    return "role";
+  if (/^(GRANT|REVOKE)\b/i.test(s)) return mode === "postgres" ? "privilege" : null;
   if (/\bOWNER\s+TO\b/i.test(s)) return "owner";
-  if (/^ALTER\s+DEFAULT\s+PRIVILEGES/i.test(s)) return "privilege";
+  if (/^ALTER\s+DEFAULT\s+PRIVILEGES/i.test(s)) return mode === "postgres" ? "privilege" : null;
   if (/^(CREATE|ALTER|DROP)\s+EVENT\s+TRIGGER/i.test(s)) return "event trigger";
   if (/^SET\s+transaction_timeout/i.test(s)) return "pg17-only setting";
 
@@ -79,9 +115,11 @@ function dropReason(stmt: string): string | null {
   const schemaDecl = s.match(/^CREATE\s+SCHEMA\s+(?:IF\s+NOT\s+EXISTS\s+)?"?([\w]+)"?/i);
   if (schemaDecl && KEPT_SCHEMA.has(schemaDecl[1].toLowerCase())) return "supabase schema";
 
-  if (/\b(ENABLE|DISABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY\b/i.test(s)) return "row level security";
-  if (/^(CREATE|ALTER|DROP)\s+POLICY\b/i.test(s)) return "policy";
-  if (/\bauth\.(uid|role|jwt|email)\(\)/i.test(s)) return "auth function";
+  if (mode === "postgres") {
+    if (/\b(ENABLE|DISABLE|FORCE)\s+ROW\s+LEVEL\s+SECURITY\b/i.test(s)) return "row level security";
+    if (/^(CREATE|ALTER|DROP)\s+POLICY\b/i.test(s)) return "policy";
+  }
+  if (mode === "postgres" && /\bauth\.(uid|role|jwt|email)\(\)/i.test(s)) return "auth function";
 
   // Objects inside a schema Neon does not have, e.g. `CREATE TABLE auth.users`.
   const object = s.match(
@@ -90,10 +128,12 @@ function dropReason(stmt: string): string | null {
   if (object && KEPT_SCHEMA.has(object[1].toLowerCase())) return "supabase object";
 
   // A trigger or function that calls into a Supabase schema by name.
-  const callsSupabase = SUPABASE_SCHEMAS.some((name) =>
-    new RegExp(`\\b${name}\\.[\\w"]`, "i").test(s.replace(/^SET\s+/i, "")),
-  );
-  if (callsSupabase && !/^INSERT|^UPDATE|^DELETE|^SELECT/i.test(s)) return "supabase reference";
+  if (mode === "postgres") {
+    const callsSupabase = SUPABASE_SCHEMAS.some((name) =>
+      new RegExp(`\\b${name}\\.[\\w"]`, "i").test(s.replace(/^SET\s+/i, "")),
+    );
+    if (callsSupabase && !/^INSERT|^UPDATE|^DELETE|^SELECT/i.test(s)) return "supabase reference";
+  }
 
   return null;
 }
@@ -122,16 +162,19 @@ const literal = (value: string | null) =>
 
 /** `COPY public.students (a, b) FROM stdin;` + its data → a run of INSERTs. */
 function copyToInserts(statement: string, data: string[]): string | null {
-  const header = statement
-    .trim()
-    .match(/^COPY\s+"?([\w]+)"?\."?([\w]+)"?\s*(\(([^)]*)\))?\s*FROM\s+stdin\s*;?$/i);
+  const header = stripLeadingComments(statement).match(
+    /^COPY\s+"?([\w]+)"?\."?([\w]+)"?\s*(\(([^)]*)\))?\s*FROM\s+stdin\s*;?$/i,
+  );
   if (!header) return null;
   const [, schema, table, , columns] = header;
   const target = `"${schema}"."${table}"`;
   const cols = columns
     ? ` (${columns
         .split(",")
-        .map((c) => `"${c.trim()}"`)
+        .map((c) => {
+          const name = c.trim();
+          return name.startsWith('"') ? name : `"${name}"`;
+        })
         .join(", ")})`
     : "";
 
@@ -228,7 +271,9 @@ export function splitStatements(input: string): Token[] {
       continue;
     }
 
-    if (ch === "\\" && buf.trim() === "") {
+    // psql meta-commands (`\restrict`, `\connect`) sit at the start of a line
+    // and are not SQL; they must go even when comments precede them.
+    if (ch === "\\" && (i === 0 || input[i - 1] === "\n")) {
       skipMeta();
       continue;
     }
@@ -267,7 +312,7 @@ export function splitStatements(input: string): Token[] {
     }
     if (ch === ";") {
       buf += ch;
-      if (/^\s*COPY\b[\s\S]*FROM\s+stdin\s*;?\s*$/i.test(buf)) {
+      if (/^COPY\b[\s\S]*FROM\s+stdin\s*;?\s*$/i.test(stripLeadingComments(buf))) {
         const statement = buf;
         buf = "";
         // The data runs to a line holding only `\.`.
@@ -276,6 +321,7 @@ export function splitStatements(input: string): Token[] {
         const block = end === -1 ? rest : rest.slice(0, end);
         const consumed = end === -1 ? rest.length : end + rest.slice(end).search(/\n/);
         const data = block.replace(/\r/g, "").split("\n").slice(1);
+        if (data.length > 0 && data[data.length - 1] === "") data.pop();
         tokens.push({ text: statement, copy: data });
         i = i + 1 + (consumed === -1 ? rest.length : consumed + 1);
         continue;
@@ -291,7 +337,10 @@ export function splitStatements(input: string): Token[] {
   return tokens;
 }
 
-export function sanitizeSupabaseDump(input: string): {
+export function sanitizeSupabaseDump(
+  input: string,
+  mode: DumpMode = "postgres",
+): {
   sql: string;
   removed: RemovedStatement[];
   insertedBlocks: number;
@@ -307,7 +356,7 @@ export function sanitizeSupabaseDump(input: string): {
   );
 
   for (const token of splitStatements(input)) {
-    const reason = dropReason(token.text);
+    const reason = dropReason(token.text, mode);
     if (reason) {
       removed.push({ kind: reason, head: head(token.text) });
       continue;

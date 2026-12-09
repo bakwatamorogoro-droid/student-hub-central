@@ -6,7 +6,7 @@
 // it, what each table holds, and whether it carries schema or only data.
 
 import { readFile } from "node:fs/promises";
-import { splitStatements } from "../src/lib/neonDump.ts";
+import { splitStatements, stripLeadingComments } from "../src/lib/neonDump.ts";
 
 const file = process.argv[2];
 if (!file) {
@@ -29,7 +29,7 @@ const extensions = new Set<string>();
 let schemaObjects = 0;
 
 for (const token of tokens) {
-  const stmt = token.text.trim();
+  const stmt = stripLeadingComments(token.text);
   const table = stmt.match(/^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"?(\w+)"?\."?(\w+)"?/i);
   if (table) {
     schemas.add(table[1].toLowerCase());
