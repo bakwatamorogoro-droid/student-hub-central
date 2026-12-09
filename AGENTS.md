@@ -597,6 +597,23 @@ SUPABASE_MANAGEMENT_TOKEN=sbp_... SUPABASE_PROJECT_REF=<ref> node scripts/dump-s
 NEON_DATABASE_URL=postgres://... node scripts/load-neon.mjs out/dump
 ```
 
+### Restoring a dump you already have
+
+A Supabase dump cannot be replayed into Neon as-is — it creates roles (`anon`,
+`authenticated`, `service_role`), `OWNER TO`, the `auth`/`storage`/`extensions`
+schemas, Supabase-only extensions and 77 RLS policies that call `auth.uid()`.
+`src/lib/neonDump.ts` rewrites it: statements aimed at Supabase are dropped (and
+listed in `*.report.txt`), `COPY … FROM stdin` blocks become `INSERT`s, and
+everything in `public` is kept.
+
+    node scripts/supabase-dump-to-neon.ts backup.sql neon.sql
+    NEON_DATABASE_URL=postgres://... node scripts/apply-sql.ts neon.sql
+
+`scripts/apply-sql.ts` runs the file without `psql`, one statement at a time, in
+one transaction, and names the statement that fails. A custom-format `.dump`
+must be expanded with `pg_restore --no-owner --no-privileges -f` first; the
+script says so when it sees the `PGDMP` header.
+
 `dump-supabase.mjs` goes through the Management API, so it needs no database
 password. `load-neon.mjs` expects the schema to exist already (build it from
 `drizzle/migrations` and `supabase/migrations`), loads each table with triggers
