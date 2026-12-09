@@ -14,6 +14,8 @@ import { eatLocalInputToUtcIso, utcIsoToEatLocalInput } from "@/lib/time";
 import { retryWithoutMissingColumns } from "@/lib/schema-retry";
 import { ACADEMIC_YEARS, SEMESTERS, isSemesterActive } from "@/lib/academicTargeting";
 import { uploadContentType } from "@/lib/uploadContentType";
+import { prepareUpload, storageUsage, type StorageUsage } from "@/lib/uploadGuard";
+import { MAX_IMAGE_BYTES, MONTHLY_BUDGET_BYTES, formatSize } from "@/lib/uploadLimits";
 import {
   Select,
   SelectContent,
@@ -37,6 +39,7 @@ function Page() {
   const [uploading, setUploading] = useState(false);
   const [uploadingImg, setUploadingImg] = useState(false);
   const [lockUntilLocal, setLockUntilLocal] = useState("");
+  const [usage, setUsage] = useState<StorageUsage | null>(null);
 
   const loadAll = async () => {
     const { data: settings } = await supabase.from("app_settings").select("*").eq("id", 1).single();
@@ -50,6 +53,7 @@ function Page() {
   };
   useEffect(() => {
     loadAll();
+    storageUsage().then(setUsage);
   }, []);
 
   const saveSettings = async () => {
@@ -163,10 +167,17 @@ function Page() {
 
   const uploadPdf = async (file: File) => {
     setUploading(true);
-    const path = `announcements/${Date.now()}-${file.name.replace(/[^a-z0-9.\-_]/gi, "_")}`;
+    const prepared = await prepareUpload(file, { compress: false });
+    if (!prepared.ok) {
+      toast.error(prepared.message);
+      setUploading(false);
+      return;
+    }
+    const ready = prepared.file;
+    const path = `announcements/${Date.now()}-${ready.name.replace(/[^a-z0-9.\-_]/gi, "_")}`;
     const { error } = await supabase.storage
       .from("exam-media")
-      .upload(path, file, { upsert: false, contentType: uploadContentType(file) });
+      .upload(path, ready, { upsert: false, contentType: uploadContentType(ready) });
     if (error) {
       toast.error(error.message);
       setUploading(false);
@@ -175,14 +186,22 @@ function Page() {
     const { data } = supabase.storage.from("exam-media").getPublicUrl(path);
     setNewAnn((p) => ({ ...p, pdf_url: data.publicUrl }));
     setUploading(false);
+    storageUsage().then(setUsage);
     toast.success("PDF imepakiwa");
   };
   const uploadImage = async (file: File) => {
     setUploadingImg(true);
-    const path = `announcements/img-${Date.now()}-${file.name.replace(/[^a-z0-9.\-_]/gi, "_")}`;
+    const prepared = await prepareUpload(file);
+    if (!prepared.ok) {
+      toast.error(prepared.message);
+      setUploadingImg(false);
+      return;
+    }
+    const ready = prepared.file;
+    const path = `announcements/img-${Date.now()}-${ready.name.replace(/[^a-z0-9.\-_]/gi, "_")}`;
     const { error } = await supabase.storage
       .from("exam-media")
-      .upload(path, file, { upsert: false, contentType: uploadContentType(file) });
+      .upload(path, ready, { upsert: false, contentType: uploadContentType(ready) });
     if (error) {
       toast.error(error.message);
       setUploadingImg(false);
@@ -191,6 +210,7 @@ function Page() {
     const { data } = supabase.storage.from("exam-media").getPublicUrl(path);
     setNewAnn((p) => ({ ...p, image_url: data.publicUrl }));
     setUploadingImg(false);
+    storageUsage().then(setUsage);
     toast.success("Picha imepakiwa");
   };
   const delAnn = async (id: string) => {
@@ -610,7 +630,9 @@ function Page() {
             )}
           </div>
           <div>
-            <Label>Pakia Picha (hiari)</Label>
+            <Label>
+              Pakia Picha (hiari) — hadi {formatSize(MAX_IMAGE_BYTES)}, itapunguzwa yenyewe
+            </Label>
             <div className="flex gap-2 items-center">
               <Input
                 type="file"
@@ -620,6 +642,11 @@ function Page() {
               />
               {uploadingImg && <span className="text-xs text-muted-foreground">Inapakia...</span>}
             </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {usage
+                ? `Matumizi ya mwezi: ${formatSize(usage.month_bytes)} kati ya ${formatSize(MONTHLY_BUDGET_BYTES)}`
+                : `Kiwango: ${formatSize(MONTHLY_BUDGET_BYTES)} kwa mwezi`}
+            </p>
             {newAnn.image_url && (
               <a
                 href={newAnn.image_url}

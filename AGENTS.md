@@ -3078,3 +3078,29 @@ node scripts/apply-sql-via-api.ts lyramuxhguiljfarzzfe backup/sb.sql
   the host swapped.
 - `auth.users` in the dump is empty — staff sign in with the credentials in
   `public.app_settings`, not Supabase Auth, so there is nothing to restore there.
+
+## Uploads have a budget
+
+The free plan gives the bucket a ceiling, so the app keeps itself inside it instead of discovering
+it at the quota:
+
+| What                 | Limit      | Where                                                       |
+| -------------------- | ---------- | ----------------------------------------------------------- |
+| One picture          | **500 KB** | `MAX_IMAGE_BYTES` — shrunk in the browser before the upload |
+| One document         | **15 MB**  | `MAX_DOCUMENT_BYTES` and the bucket's `file_size_limit`     |
+| One month of uploads | **500 MB** | `MONTHLY_BUDGET_BYTES` + `public.storage_usage()`           |
+
+- `src/lib/uploadLimits.ts` is the pure half (limits, messages, `formatSize`); `uploadGuard.ts`
+  is the half that touches the browser and the database. Every upload goes through
+  `prepareUpload()`: pictures are re-encoded to JPEG by `compressImage()` (quality first, then
+  edge length), the result is measured again, and only then is the monthly total checked.
+- `public.storage_usage()` is `SECURITY DEFINER` because `storage.objects` is not readable with
+  the publishable key. It returns `month_bytes` (files written since the first of the month) and
+  `total_bytes`. When the function is missing the budget check is skipped — the per-file limit
+  still holds — so an older database cannot block every upload.
+- A picture is capped twice on purpose: the browser shrinks it, and `sizeProblem()` re-measures
+  the result. A browser without canvas support therefore cannot slip a 4 MB photo through.
+- The admin settings screen shows "Matumizi ya mwezi: X MB kati ya 500 MB" under the picture
+  input, refreshed after each upload, so the teacher can see the budget before it runs out.
+- Raising a limit means changing the constant **and** the bucket: `PUT /storage/v1/bucket/exam-media`
+  with `file_size_limit` is the backstop that holds even when someone calls the storage API directly.

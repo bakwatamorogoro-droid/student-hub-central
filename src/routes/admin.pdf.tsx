@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { prepareUpload } from "@/lib/uploadGuard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -187,15 +188,24 @@ function Page() {
       toast.error("Faili lazima iwe PDF");
       return;
     }
+    let ready = pdfFile;
+    if (pdfFile) {
+      const prepared = await prepareUpload(pdfFile, { compress: false });
+      if (!prepared.ok) {
+        toast.error(prepared.message);
+        return;
+      }
+      ready = prepared.file;
+    }
     setUploading(true);
     let fileUrl = "";
     let fileName = "";
-    if (pdfFile) {
+    if (ready) {
       const folder = isAssignment ? "assignments" : "semester";
-      const path = `exam-pdfs/${folder}/${Date.now()}-${pdfFile.name}`;
+      const path = `exam-pdfs/${folder}/${Date.now()}-${ready.name}`;
       const { error: upErr } = await supabase.storage
         .from("exam-media")
-        .upload(path, pdfFile, { contentType: "application/pdf" });
+        .upload(path, ready, { contentType: "application/pdf" });
       if (upErr) {
         setUploading(false);
         toast.error(upErr.message);
@@ -203,7 +213,7 @@ function Page() {
       }
       const { data: pub } = supabase.storage.from("exam-media").getPublicUrl(path);
       fileUrl = pub.publicUrl;
-      fileName = pdfFile.name;
+      fileName = ready.name;
     }
     const base: Record<string, unknown> = {
       exam_id: uploadFor || null,
@@ -603,7 +613,12 @@ function Page() {
           {grading && (
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4">
               {grading.file_url ? (
-                <FilePreview src={grading.file_url} fileName={grading.file_name} height={360} expand />
+                <FilePreview
+                  src={grading.file_url}
+                  fileName={grading.file_name}
+                  height={360}
+                  expand
+                />
               ) : (
                 <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
                   Kazi hii haikuwa na faili.

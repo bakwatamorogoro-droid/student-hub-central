@@ -18,6 +18,7 @@ import {
 import { canonicalRegNo } from "@/lib/regNo";
 import type { AssignmentKind } from "@/lib/assignmentKind";
 import { uploadContentType } from "@/lib/uploadContentType";
+import { prepareUpload } from "@/lib/uploadGuard";
 
 /**
  * The Supabase half of the group assignment feature.
@@ -140,10 +141,14 @@ export async function submitGroupAssignment(input: SubmitGroupInput): Promise<Su
   const turn = await checkTurnsAgainstLiveRows(input.key, input.presenterRegs ?? []);
   if (!turn.ok) return { ok: false, error: turn.error };
 
-  const path = `assignments/groups/${safeFileName(groupKey(input.key))}/${Date.now()}-${safeFileName(input.file.name)}`;
+  const prepared = await prepareUpload(input.file, { compress: false });
+  if (!prepared.ok) return { ok: false, error: prepared.message };
+  const file = prepared.file;
+
+  const path = `assignments/groups/${safeFileName(groupKey(input.key))}/${Date.now()}-${safeFileName(file.name)}`;
   const { error: upErr } = await supabase.storage
     .from(BUCKET)
-    .upload(path, input.file, { contentType: uploadContentType(input.file) });
+    .upload(path, file, { contentType: uploadContentType(file) });
   if (upErr) return { ok: false, error: upErr.message };
   const { data: pub } = supabase.storage.from(BUCKET).getPublicUrl(path);
 
