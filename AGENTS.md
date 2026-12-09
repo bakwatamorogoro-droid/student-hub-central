@@ -597,6 +597,12 @@ SUPABASE_MANAGEMENT_TOKEN=sbp_... SUPABASE_PROJECT_REF=<ref> node scripts/dump-s
 NEON_DATABASE_URL=postgres://... node scripts/load-neon.mjs out/dump
 ```
 
+### Reading a dump you do not have
+
+`node scripts/inspect-dump.ts backup.sql` prints the shape of a dump — schemas,
+tables with row counts, policies, roles, extensions — and says whether it holds
+schema, data, or both. No rows are printed, so the output can be shared freely.
+
 ### Restoring a dump you already have
 
 A Supabase dump cannot be replayed into Neon as-is — it creates roles (`anon`,
