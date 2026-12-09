@@ -43,3 +43,8 @@ dist-ssr
 tests/e2e/.build/
 tests/e2e/.mk*/
 tests/e2e/_mk*.ts
+
+# data dumps and credentials never belong in git
+backup/
+*.dump
+*.neon.sql
