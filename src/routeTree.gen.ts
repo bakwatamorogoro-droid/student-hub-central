@@ -41,6 +41,7 @@ import { Route as AdminRevisionRouteImport } from './routes/admin.revision'
 import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as AdminStudentsRouteImport } from './routes/admin.students'
 import { Route as AdminSubmissionsRouteImport } from './routes/admin.submissions'
+import { Route as AdminWhatsappRouteImport } from './routes/admin.whatsapp'
 import { Route as ExamExamIdRouteImport } from './routes/exam.$examId'
 import { Route as RSlugRouteImport } from './routes/r.$slug'
 
@@ -204,6 +205,11 @@ const AdminSubmissionsRoute = AdminSubmissionsRouteImport.update({
   path: '/submissions',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminWhatsappRoute = AdminWhatsappRouteImport.update({
+  id: '/whatsapp',
+  path: '/whatsapp',
+  getParentRoute: () => AdminRoute,
+} as any)
 const ExamExamIdRoute = ExamExamIdRouteImport.update({
   id: '/exam/$examId',
   path: '/exam/$examId',
@@ -247,6 +253,7 @@ export interface FileRoutesByFullPath {
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/students': typeof AdminStudentsRoute
   '/admin/submissions': typeof AdminSubmissionsRoute
+  '/admin/whatsapp': typeof AdminWhatsappRoute
   '/exam/$examId': typeof ExamExamIdRoute
   '/r/$slug': typeof RSlugRoute
   '/admin/': typeof AdminIndexRoute
@@ -282,6 +289,7 @@ export interface FileRoutesByTo {
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/students': typeof AdminStudentsRoute
   '/admin/submissions': typeof AdminSubmissionsRoute
+  '/admin/whatsapp': typeof AdminWhatsappRoute
   '/exam/$examId': typeof ExamExamIdRoute
   '/r/$slug': typeof RSlugRoute
   '/admin': typeof AdminIndexRoute
@@ -319,6 +327,7 @@ export interface FileRoutesById {
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/students': typeof AdminStudentsRoute
   '/admin/submissions': typeof AdminSubmissionsRoute
+  '/admin/whatsapp': typeof AdminWhatsappRoute
   '/exam/$examId': typeof ExamExamIdRoute
   '/r/$slug': typeof RSlugRoute
   '/admin/': typeof AdminIndexRoute
@@ -357,6 +366,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/admin/students'
     | '/admin/submissions'
+    | '/admin/whatsapp'
     | '/exam/$examId'
     | '/r/$slug'
     | '/admin/'
@@ -392,6 +402,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/admin/students'
     | '/admin/submissions'
+    | '/admin/whatsapp'
     | '/exam/$examId'
     | '/r/$slug'
     | '/admin'
@@ -428,6 +439,7 @@ export interface FileRouteTypes {
     | '/admin/settings'
     | '/admin/students'
     | '/admin/submissions'
+    | '/admin/whatsapp'
     | '/exam/$examId'
     | '/r/$slug'
     | '/admin/'
@@ -681,6 +693,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSubmissionsRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/whatsapp': {
+      id: '/admin/whatsapp'
+      path: '/whatsapp'
+      fullPath: '/admin/whatsapp'
+      preLoaderRoute: typeof AdminWhatsappRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/exam/$examId': {
       id: '/exam/$examId'
       path: '/exam/$examId'
@@ -713,6 +732,7 @@ interface AdminRouteChildren {
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminStudentsRoute: typeof AdminStudentsRoute
   AdminSubmissionsRoute: typeof AdminSubmissionsRoute
+  AdminWhatsappRoute: typeof AdminWhatsappRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
@@ -731,6 +751,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminSettingsRoute: AdminSettingsRoute,
   AdminStudentsRoute: AdminStudentsRoute,
   AdminSubmissionsRoute: AdminSubmissionsRoute,
+  AdminWhatsappRoute: AdminWhatsappRoute,
   AdminIndexRoute: AdminIndexRoute,
 }
 

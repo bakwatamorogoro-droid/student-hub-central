@@ -19,6 +19,7 @@ import {
   Copy,
   Film,
   ShieldQuestion,
+  MessageCircle,
 } from "lucide-react";
 import {
   Sidebar,
@@ -50,6 +51,7 @@ const NAV = [
   { to: "/admin/requests", label: "Maombi", icon: Inbox },
   { to: "/admin/appeals", label: "Malalamiko", icon: ShieldQuestion },
   { to: "/admin/issues", label: "Changamoto", icon: AlertTriangle },
+  { to: "/admin/whatsapp", label: "WhatsApp", icon: MessageCircle },
   { to: "/admin/settings", label: "Mipangilio", icon: Settings },
 ];
 

@@ -3108,3 +3108,29 @@ it at the quota:
   success toast, so the admin sees that the picture was shrunk rather than wondering why it looks
   different. A format the browser cannot decode (HEIC on Android) is named in the error, because
   "picha haisomeki" alone sends people to the wrong fix.
+
+## WhatsApp to students (Evolution API)
+
+`/admin/whatsapp` sends the same message to a filtered set of students through a self-hosted
+[Evolution API](https://github.com/EvolutionAPI/evolution-api) instance.
+
+- **The instance is not on Vercel.** Evolution API is a long-running Baileys service with its own
+  database; it lives on a VPS or a container host and is reached over HTTPS. Vercel only holds the
+  proxy.
+- `api/whatsapp.ts` (edge) is the only code that knows `EVOLUTION_API_URL`, `EVOLUTION_API_KEY` and
+  `EVOLUTION_INSTANCE`. It also requires `x-admin-key` to equal `WHATSAPP_ADMIN_KEY`: the admin
+  screens are unlocked in the browser, so without that header the endpoint would be a free
+  messaging gateway for anyone who reads the bundle. With the variable unset it refuses everything.
+- `src/lib/whatsapp.ts` is the pure half: `normalizePhone()` folds `0712 345 678`, `+255712345678`,
+  `255712345678` and `712345678` into one form (Evolution accepts the wrong one silently and the
+  message never arrives), `renderMessage()` fills `{jina}`, `{reg_no}`, `{kozi}`, `{semina}`,
+  `{group}`, and `buildMessages()` keeps one message per number so a parent with two children is not
+  messaged twice.
+- The browser sends `PER_REQUEST = 10` messages per call and loops: an edge function has a
+  wall-clock limit, and a batch reported as sent but cut in half is worse than a smaller batch.
+- Results are written to `public.whatsapp_messages` (migration `20261209110000_whatsapp_messages.sql`).
+  The row keeps the text that was sent, not the template, because the template is edited between
+  batches. When the table is missing the send still works and the screen warns that the log was not
+  saved.
+- "Jaribio (hakuna kutuma)" runs the whole path with `dryRun`, so recipients, numbers and text can be
+  checked before anything leaves the server.
