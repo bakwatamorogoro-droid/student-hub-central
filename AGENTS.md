@@ -3134,3 +3134,19 @@ it at the quota:
   saved.
 - "Jaribio (hakuna kutuma)" runs the whole path with `dryRun`, so recipients, numbers and text can be
   checked before anything leaves the server.
+
+### Where the WhatsApp instance lives
+
+- VPS `135.126.195.217` (Ubuntu 26.04, ~1.6 GB RAM), Docker from the Ubuntu repo.
+- Containers on network `evolution-net`: `evolution-api` (`evoapicloud/evolution-api:latest`,
+  `8090:8080`, `--restart unless-stopped`, 850 MB cap), `evo-postgres` (`postgres:16-alpine`,
+  volume `evo-pgdata`), `evo-redis` (`redis:7-alpine`, no persistence).
+- The API key and Postgres password are on the box at `/root/.evo_apikey` and `/root/.evo_pgpass`;
+  they are mirrored into Vercel as `EVOLUTION_API_KEY` / `EVOLUTION_API_URL` / `EVOLUTION_INSTANCE`.
+- **Vercel Edge refuses a bare IP** (`Direct IP access is not allowed`), so the URL is
+  `http://135.126.195.217.sslip.io:8090` — sslip.io resolves the embedded address. A DNS record on
+  `islamicstudiestest.online` would be cleaner, but the token used here cannot write to that zone.
+- `v2.2.3` fails pairing with `<failure reason='405'>` (Baileys build too old for WhatsApp's current
+  web client); `latest` pairs. Do not "pin for safety" without re-testing pairing.
+- `/root/qrserver.py` (systemd `wa-qr`, port 8095) renders a self-refreshing QR page for pairing and
+  stops serving the QR the moment the instance reports `open`, because the QR is a login credential.
