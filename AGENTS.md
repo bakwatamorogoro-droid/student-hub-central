@@ -3184,3 +3184,19 @@ stored with the submission so the teacher reads the same one the student saw.
 - Measured behaviour: a clearly AI-shaped Swahili answer scored 78%, a first-person account with
   names, places and measurements scored 5%, and anything under 200 characters is refused before a
   call is made.
+
+### Closing an assignment
+
+The admin closes an assignment from `/admin/pdf` (the row's **Funga** button); closing is
+`exam_pdfs.active = false`, never a delete, so the work, its submissions and its marks stay put and
+the button can open it again.
+
+- A closed row is **listed, not hidden**: `/quiz` and `/pdf-quiz` draw it with
+  `ClosedAssignmentCard` (dark, locked, "Imefungwa") and its instructions stay readable, because a
+  student told to do the work must see that it exists and is shut.
+- `assignmentRows.ts` holds the shape (`isOpen`, `row.active !== false`) and the filters
+  (`submittable`, `closedAssignments`); `openAssignments.ts` is only the query. The split exists so
+  `node --test` can reach the mapping without a Supabase client.
+- The send path refuses a closed assignment twice: the page checks `isOpen`, and
+  `submitGroupAssignment` / `pdf-quiz`'s upload re-read `active` before writing, so a tab left open
+  across the closing cannot slip a submission through.
