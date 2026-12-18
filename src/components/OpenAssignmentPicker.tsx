@@ -7,7 +7,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { CalendarClock, FileText, Sparkles } from "lucide-react";
+import { CalendarClock, FileText, Lock, Sparkles } from "lucide-react";
 import { assignmentKindLabel, type AssignmentKind } from "@/lib/assignmentKind";
 import type { OpenAssignment } from "@/lib/openAssignments";
 import { cn } from "@/lib/utils";
@@ -80,12 +80,19 @@ export function OpenAssignmentPicker({
           {assignments.map((a) => {
             const sentKind = submittedKindById?.[a.id];
             return (
-              <SelectItem key={a.id} value={a.id}>
+              <SelectItem key={a.id} value={a.id} disabled={!a.isOpen}>
                 <span className="flex w-full items-center gap-2">
-                  <span className="truncate">{a.title}</span>
+                  <span className={`truncate ${a.isOpen ? "" : "text-muted-foreground"}`}>
+                    {a.title}
+                  </span>
                   <Badge variant="secondary" className="shrink-0 font-normal">
                     {assignmentKindLabel(sentKind ?? a.kind)}
                   </Badge>
+                  {!a.isOpen && (
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white dark:bg-white dark:text-slate-900">
+                      <Lock className="h-2.5 w-2.5" /> Imefungwa
+                    </span>
+                  )}
                 </span>
               </SelectItem>
             );
@@ -93,9 +100,12 @@ export function OpenAssignmentPicker({
         </SelectContent>
       </Select>
 
-      {current && (
-        <div className="rounded-xl border border-border bg-muted/30 p-3 text-sm">
-          <div className="flex flex-wrap items-center gap-2">
+      {current && !current.isOpen && <ClosedAssignmentCard assignment={current} />}
+
+      {current && current.isOpen && (
+        <div className="relative overflow-hidden rounded-2xl border border-border/70 bg-gradient-to-br from-primary/10 via-card to-card p-3 text-sm shadow-sm">
+          <div className="pointer-events-none absolute -right-10 -top-10 h-24 w-24 rounded-full bg-primary/20 blur-2xl" />
+          <div className="relative flex flex-wrap items-center gap-2">
             <Badge variant="secondary" className="font-normal">
               {assignmentKindLabel(currentSubmittedKind ?? current.kind)}
             </Badge>
@@ -122,13 +132,88 @@ export function OpenAssignmentPicker({
               href={current.fileUrl}
               target="_blank"
               rel="noreferrer"
-              className="mt-1 inline-block text-xs text-primary underline"
+              className="relative mt-1 inline-block text-xs text-primary underline"
             >
               📄 Pakua maswali
             </a>
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * A closed assignment, drawn rather than hidden.
+ *
+ * A student who was told to do this work needs to see that it exists and that
+ * it is shut — a row that simply disappears reads as a bug. The dark card is
+ * deliberately unlike the open one: it says "nothing more happens here" before
+ * a word is read, and the lock is the first thing the eye lands on.
+ */
+export function ClosedAssignmentCard({
+  assignment,
+  className,
+}: {
+  assignment: OpenAssignment;
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        "relative overflow-hidden rounded-2xl border border-slate-700/40 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-4 text-white shadow-lg shadow-slate-900/25 ring-1 ring-inset ring-white/5",
+        className,
+      )}
+    >
+      <div className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-primary/40 blur-2xl" />
+      <div className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-emerald-400/20 blur-2xl" />
+      <div className="relative flex items-start gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-white/10 ring-1 ring-white/25 backdrop-blur">
+          <Lock className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="truncate font-bold">{assignment.title}</span>
+            <span className="rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] ring-1 ring-white/25">
+              Imefungwa
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-white/70">
+            Mwalimu amefunga kazi hii — haiwezi kuwasilishwa tena.
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-white/85">
+            <span className="rounded-full bg-white/10 px-2 py-0.5">
+              {assignmentKindLabel(assignment.kind)}
+            </span>
+            <span className="rounded-full bg-white/10 px-2 py-0.5">{assignment.points} alama</span>
+            {assignment.dueAt && (
+              <span className="rounded-full bg-white/10 px-2 py-0.5">
+                Mwisho: {new Date(assignment.dueAt).toLocaleDateString("sw-TZ")}
+              </span>
+            )}
+          </div>
+          {/* The instructions stay readable: the work is shut, but a student who
+              is revising or asking the teacher about it still needs the question. */}
+          {assignment.text && (
+            <p className="mt-2 line-clamp-3 whitespace-pre-wrap text-xs text-white/60">
+              {assignment.text}
+            </p>
+          )}
+          {assignment.fileUrl && (
+            <a
+              href={assignment.fileUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="mt-1 inline-block text-[11px] font-bold text-white/85 underline decoration-white/30 underline-offset-2"
+            >
+              📄 Pakua maswali
+            </a>
+          )}
+          <div className="mt-3 flex items-center gap-1.5 border-t border-white/10 pt-2 text-[10px] font-bold uppercase tracking-[0.12em] text-white/45">
+            <Lock className="h-2.5 w-2.5" /> Haipokei mawasilisho mapya
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

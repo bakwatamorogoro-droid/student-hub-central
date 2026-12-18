@@ -139,6 +139,8 @@ export type SubmitGroupInput = {
    * teacher reads the same number the student was shown.
    */
   aiCheck?: AiCheck | null;
+  /** The assignment the work is for, so a closed one can be refused. */
+  assignmentId?: string | null;
 };
 
 export type SubmitGroupResult =
@@ -164,6 +166,21 @@ export async function submitGroupAssignment(input: SubmitGroupInput): Promise<Su
   // even when the two submissions race.
   const turn = await checkTurnsAgainstLiveRows(input.key, input.presenterRegs ?? []);
   if (!turn.ok) return { ok: false, error: turn.error };
+
+  // The page checks this too, but a tab left open can outlive the admin closing
+  // the assignment. Reading `active` fresh is what makes "closed" mean closed
+  // rather than "hidden from the next page load".
+  if (input.assignmentId) {
+    const { data: def, error: defErr } = await supabase
+      .from("exam_pdfs" as never)
+      .select("active")
+      .eq("id" as never, input.assignmentId as never)
+      .maybeSingle();
+    if (defErr) return { ok: false, error: defErr.message };
+    if ((def as { active?: boolean | null } | null)?.active === false) {
+      return { ok: false, error: "assignment_closed" };
+    }
+  }
 
   const prepared = await prepareUpload(input.file, { compress: false });
   if (!prepared.ok) return { ok: false, error: prepared.message };

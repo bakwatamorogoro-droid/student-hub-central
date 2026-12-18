@@ -55,8 +55,13 @@ import {
   type GroupSubmissionRow,
 } from "@/lib/groupAssignmentSubmission";
 import { gradeLabel, markPercent } from "@/lib/assignmentMarks";
-import { OpenAssignmentPicker } from "@/components/OpenAssignmentPicker";
-import { forGroupPage, loadOpenAssignments, type OpenAssignment } from "@/lib/openAssignments";
+import { ClosedAssignmentCard, OpenAssignmentPicker } from "@/components/OpenAssignmentPicker";
+import {
+  closedAssignments,
+  forGroupPage,
+  loadStudentAssignments,
+  type OpenAssignment,
+} from "@/lib/openAssignments";
 import {
   DEFAULT_ASSIGNMENT_KIND,
   assignmentKindLabel,
@@ -155,7 +160,7 @@ function Page() {
    */
   useEffect(() => {
     let live = true;
-    loadOpenAssignments()
+    loadStudentAssignments()
       .then((rows) => {
         if (live) setOpenAssignments(forGroupPage(rows));
       })
@@ -180,6 +185,15 @@ function Page() {
    * kind.
    */
   const assignmentKind: AssignmentKind = chosenAssignment?.kind ?? DEFAULT_ASSIGNMENT_KIND;
+
+  /**
+   * True when the admin has closed the assignment the student picked.
+   *
+   * The closed row stays in the list — hidden, it would look like a bug — so the
+   * send path has to refuse it explicitly instead of assuming the list only
+   * holds what can be sent.
+   */
+  const assignmentClosed = Boolean(chosenAssignment && !chosenAssignment.isOpen);
 
   /**
    * The student's own group, read from their registration.
@@ -389,7 +403,8 @@ function Page() {
     };
   }, [file]);
 
-  const canSend = check.ok && !!confirmedKey && !existing && !sending && turnCheck.ok;
+  const canSend =
+    check.ok && !!confirmedKey && !existing && !sending && turnCheck.ok && !assignmentClosed;
 
   const wizardSteps: WizardStep[] = useMemo(
     () => [
@@ -430,6 +445,10 @@ function Page() {
 
   const send = async () => {
     if (!confirmedKey || !file) return;
+    if (assignmentClosed) {
+      toast.error("Kazi hii imefungwa na mwalimu — chagua kazi nyingine iliyo wazi.");
+      return;
+    }
     const verdict = canSubmit({ question, presenters, file, previewed });
     if (!verdict.ok) {
       toast.error(verdict.missing[0]);
@@ -458,6 +477,7 @@ function Page() {
             : null,
           studentId: student?.id ?? null,
           aiCheck,
+          assignmentId,
         }),
         SUBMIT_TIMEOUT_MS,
         SUBMIT_TIMED_OUT,
@@ -487,6 +507,11 @@ function Page() {
       if (res.error === "already_submitted") {
         toast.error(t("ga_already"));
         setExisting(await loadGroupSubmission(confirmedKey));
+      } else if (res.error === "assignment_closed") {
+        toast.error("Kazi hii imefungwa na mwalimu — chagua kazi nyingine iliyo wazi.");
+        loadStudentAssignments()
+          .then((rows) => setOpenAssignments(forGroupPage(rows)))
+          .catch(() => undefined);
       } else if (res.error.startsWith("already_presented::")) {
         const [, name, label] = res.error.split("::");
         toast.error(
@@ -605,6 +630,28 @@ function Page() {
                       submittedLabel="Umeshatuma"
                       emptyLabel="Mwalimu hajafungua kazi ya group bado — unaweza kutuma, na itahesabiwa kama Presentation Assignment (Group)."
                     />
+                    {closedAssignments(openAssignments).length > 0 && (
+                      <div className="mt-3 space-y-2">
+                        <p className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                          Zilizofungwa ({closedAssignments(openAssignments).length})
+                        </p>
+                        {closedAssignments(openAssignments).map((a) => (
+                          <ClosedAssignmentCard key={a.id} assignment={a} />
+                        ))}
+                      </div>
+                    )}
+                    {assignmentClosed && (
+                      <div className="mt-2 flex items-start gap-2 rounded-xl border border-slate-500/30 bg-slate-900/5 p-3 text-xs">
+                        <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                        <div>
+                          <p className="font-bold">Kazi hii imefungwa</p>
+                          <p className="text-muted-foreground">
+                            Mwalimu amefunga kazi hii — haiwezi kuwasilishwa tena. Chagua kazi
+                            nyingine iliyo wazi.
+                          </p>
+                        </div>
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
 

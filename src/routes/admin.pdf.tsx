@@ -19,6 +19,8 @@ import {
   Sparkles,
   ChevronDown,
   ChevronUp,
+  Lock,
+  LockOpen,
 } from "lucide-react";
 import {
   Select,
@@ -168,6 +170,37 @@ function Page() {
       .from("exam_pdfs" as any)
       .delete()
       .eq("id", id);
+    load();
+  };
+
+  /**
+   * Closes or reopens an assignment for the students.
+   *
+   * Closing is `active = false`, which every student screen already reads; the
+   * row is not deleted, so the work, its submissions and its marks stay where
+   * they are and the assignment can be opened again.
+   */
+  const setAssignmentOpen = async (row: any, open: boolean) => {
+    if (
+      !open &&
+      !(await confirmAction(
+        "Funga kazi hii?",
+        "Wanafunzi hawataweza kuwasilisha kazi hii tena. Unaweza kuifungua tena baadaye.",
+      ))
+    ) {
+      return;
+    }
+    const { error } = await supabase
+      .from("exam_pdfs" as any)
+      .update({ active: open })
+      .eq("id", row.id);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(
+      open ? "Kazi imefunguliwa tena" : "Kazi imefungwa — wanafunzi hawawezi kuwasilisha",
+    );
     load();
   };
 
@@ -443,48 +476,103 @@ function Page() {
             <div className="pt-3 border-t">
               <p className="text-xs font-bold mb-2">Kazi/PDF zilizopo ({examPdfs.length})</p>
               <ul className="space-y-1">
-                {examPdfs.map((p) => (
-                  <li
-                    key={p.id}
-                    className="flex items-center justify-between text-sm p-2 bg-muted/40 rounded gap-2"
-                  >
-                    <span className="truncate">
-                      {p.is_assignment ? "📝" : "📄"} {p.title}{" "}
-                      <span className="text-[10px] text-primary font-bold">
-                        [{p.is_assignment ? `KAZI • ${p.points}p` : "SWALI LA SEMESTER"} • Mwaka{" "}
-                        {p.target_study_year || "yote"}
-                        {p.target_semester ? ` • ${p.target_semester}` : ""} •{" "}
-                        {p.target_academic_year || "yote"}]
-                      </span>
-                      {p.is_assignment && (
-                        <span className="ml-1 text-[10px] font-bold text-violet-700 dark:text-violet-300">
-                          {assignmentKindLabel(assignmentKindFromUploadedBy(p.uploaded_by))}
+                {examPdfs.map((p) => {
+                  const closed = p.active === false;
+                  return (
+                    <li
+                      key={p.id}
+                      className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border p-3 text-sm transition-colors ${
+                        closed
+                          ? "border-slate-700/40 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 text-white"
+                          : "border-border bg-card hover:border-primary/40 hover:shadow-sm"
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1 truncate">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate font-semibold">
+                            {p.is_assignment ? "📝" : "📄"} {p.title}
+                          </span>
+                          {p.is_assignment && (
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${
+                                closed
+                                  ? "bg-white/15 text-white ring-1 ring-white/25"
+                                  : "bg-primary/10 text-primary"
+                              }`}
+                            >
+                              {closed ? "Imefungwa" : "Wazi"}
+                            </span>
+                          )}
                         </span>
-                      )}
-                    </span>
-
-                    <div className="flex items-center gap-1 shrink-0">
-                      {p.file_url && (
-                        <a
-                          href={p.file_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-primary text-xs flex items-center gap-1"
+                        <span
+                          className={`mt-0.5 block text-[10px] font-bold ${
+                            closed ? "text-white/70" : "text-primary"
+                          }`}
                         >
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-6 px-2"
-                        onClick={() => delPdf(p.id)}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
-                    </div>
-                  </li>
-                ))}
+                          {p.is_assignment ? `KAZI • ${p.points}p` : "SWALI LA SEMESTER"} • Mwaka{" "}
+                          {p.target_study_year || "yote"}
+                          {p.target_semester ? ` • ${p.target_semester}` : ""} •{" "}
+                          {p.target_academic_year || "yote"}
+                        </span>
+                        {p.is_assignment && (
+                          <span
+                            className={`text-[10px] font-bold ${
+                              closed ? "text-white/60" : "text-violet-700 dark:text-violet-300"
+                            }`}
+                          >
+                            {assignmentKindLabel(assignmentKindFromUploadedBy(p.uploaded_by))}
+                          </span>
+                        )}
+                      </span>
+
+                      <div className="flex shrink-0 items-center gap-1">
+                        {p.is_assignment && (
+                          <Button
+                            size="sm"
+                            variant={closed ? "default" : "outline"}
+                            className={`h-7 gap-1 px-2 text-[11px] font-bold ${
+                              closed
+                                ? "bg-white text-slate-900 hover:bg-white/90"
+                                : "border-slate-300"
+                            }`}
+                            onClick={() => setAssignmentOpen(p, closed)}
+                            title={closed ? "Fungua kazi kwa wanafunzi" : "Funga kazi"}
+                          >
+                            {closed ? (
+                              <>
+                                <LockOpen className="h-3 w-3" /> Fungua
+                              </>
+                            ) : (
+                              <>
+                                <Lock className="h-3 w-3" /> Funga
+                              </>
+                            )}
+                          </Button>
+                        )}
+                        {p.file_url && (
+                          <a
+                            href={p.file_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className={`flex items-center gap-1 text-xs ${
+                              closed ? "text-white/80" : "text-primary"
+                            }`}
+                          >
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className={`h-6 px-2 ${closed ? "text-white/80 hover:bg-white/10 hover:text-white" : ""}`}
+                          onClick={() => delPdf(p.id)}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}

@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { findStudentsByQuery } from "@/lib/studentSearch";
 import { StudentMatchesPicker } from "@/components/StudentMatchesPicker";
-import { OpenAssignmentPicker } from "@/components/OpenAssignmentPicker";
+import { ClosedAssignmentCard, OpenAssignmentPicker } from "@/components/OpenAssignmentPicker";
 import { matchesAcademicTarget } from "@/lib/academicTargeting";
 import { storageGet, storageSet } from "@/lib/safe-storage";
 import { GROUP_SUBMISSION_STATUS } from "@/lib/groupAssignmentSubmission";
@@ -168,6 +168,20 @@ function Page() {
   const upload = async () => {
     if (!student || !file || !active) {
       toast.error("Chagua kazi na faili");
+      return;
+    }
+    if (active.active === false) {
+      toast.error("Kazi hii imefungwa na mwalimu — haiwezi kuwasilishwa tena.");
+      return;
+    }
+    // Read the flag fresh: a page left open can outlive the admin closing it.
+    const { data: fresh } = await supabase
+      .from("exam_pdfs" as any)
+      .select("active")
+      .eq("id", active.id)
+      .maybeSingle();
+    if ((fresh as any)?.active === false) {
+      toast.error("Kazi hii imefungwa na mwalimu — haiwezi kuwasilishwa tena.");
       return;
     }
     const okType = /\.(pdf|docx?|)$/i.test(file.name) || /pdf|word/i.test(file.type);
@@ -407,6 +421,7 @@ function Page() {
                 disabled={
                   uploading ||
                   !file ||
+                  active.active === false ||
                   !!mySubs.find((s) => s.assignment_id === active.id && s.teacher_confirmed)
                 }
               >
@@ -432,7 +447,7 @@ function Page() {
               </CardContent>
             </Card>
 
-            <h2 className="text-lg font-bold">Kazi zilizo wazi ({visibleIndividual.length})</h2>
+            <h2 className="text-lg font-bold">Kazi zako ({visibleIndividual.length})</h2>
             <OpenAssignmentPicker
               assignments={visibleIndividual}
               value={pickedId}
@@ -452,6 +467,12 @@ function Page() {
                   const done = mySubs.find((s) => s.assignment_id === a.id);
                   const overdue = a.dueAt && Date.now() > new Date(a.dueAt).getTime();
                   const canEdit = done && !done.teacher_confirmed;
+                  // A closed assignment is drawn locked and is not clickable:
+                  // the work cannot be sent, and opening the form would only
+                  // lead to a refusal at the end.
+                  if (!a.isOpen) {
+                    return <ClosedAssignmentCard key={a.id} assignment={a} />;
+                  }
                   return (
                     <Card
                       key={a.id}
