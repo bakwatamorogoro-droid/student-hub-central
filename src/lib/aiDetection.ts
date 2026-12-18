@@ -28,7 +28,12 @@ export type AiCheck = {
 /** Below this there is not enough prose for any judgement to mean anything. */
 export const MIN_AI_TEXT_CHARS = 200;
 
-/** The model is asked about at most this much text: the start carries the voice. */
+/**
+ * The model is asked about at most this much text: the start carries the voice.
+ *
+ * The endpoint enforces the same two numbers itself — it is bundled on its own
+ * and cannot import this file — so they are kept equal here and there.
+ */
 export const MAX_AI_TEXT_CHARS = 12_000;
 
 /** 70 and above is called AI; 35-69 is "some of it"; below that reads as the student. */
@@ -121,32 +126,4 @@ export function parseAiCheck(payload: unknown): AiCheck | null {
     checked_at,
     ...(model ? { model } : {}),
   };
-}
-
-/** The instruction sent to the model. Kept here so the wording is reviewable. */
-export const AI_SYSTEM_PROMPT = [
-  "You are an academic integrity reviewer for an Islamic-studies college in Tanzania.",
-  "You read a student's coursework and estimate what share of it was written by an AI assistant",
-  "rather than by the student.",
-  "",
-  "Judge only from the text. Signals of machine writing: uniform sentence rhythm, generic filler,",
-  "transitions that say nothing, lists that restate the question, no local examples, no personal",
-  "detail, flawless but empty formality, and sudden changes of register inside one document.",
-  "Do not punish correct formal Swahili or English: students are taught to write formally, and a",
-  "well-organised answer is not by itself machine-written. Quote-ready concrete detail, uneven",
-  "sentence length, small errors and personal examples all point to a human author.",
-  "",
-  "Answer with JSON only, no prose around it.",
-].join("\n");
-
-export function aiUserPrompt(text: string): string {
-  const body = String(text ?? "").slice(0, MAX_AI_TEXT_CHARS);
-  return [
-    "Estimate the share of the text below that was written by an AI assistant.",
-    'Reply as JSON: {"ai_percent": <number 0-100>, "verdict": "<max 2 sentences in Swahili,',
-    'addressed to the student>", "signals": ["<max 3 short reasons in Swahili, max 12 words each>"]}',
-    "",
-    "TEXT:",
-    body,
-  ].join("\n");
 }

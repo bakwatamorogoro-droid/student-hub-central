@@ -5,7 +5,6 @@ import {
   MIN_AI_TEXT_CHARS,
   aiBadgeText,
   aiLevelFor,
-  aiUserPrompt,
   clampPercent,
   parseAiCheck,
 } from "./aiDetection.ts";
@@ -63,13 +62,6 @@ test("the badge says the percentage the teacher needs", () => {
   assert.equal(aiBadgeText(null), null);
 });
 
-test("the prompt carries the text and the JSON shape the endpoint parses", () => {
-  const prompt = aiUserPrompt("Kazi ya group kuhusu tawhid.");
-  assert.match(prompt, /ai_percent/);
-  assert.match(prompt, /Kazi ya group kuhusu tawhid\./);
-});
-
 test("a document shorter than the minimum is not worth sending", () => {
   assert.equal(MIN_AI_TEXT_CHARS, 200);
-  assert.ok(aiUserPrompt("fupi").length > 0);
 });

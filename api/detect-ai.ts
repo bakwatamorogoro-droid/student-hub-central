@@ -16,13 +16,48 @@
 
 export const config = { runtime: "edge" };
 
-import {
-  AI_SYSTEM_PROMPT,
-  MAX_AI_TEXT_CHARS,
-  MIN_AI_TEXT_CHARS,
-  aiUserPrompt,
-  clampPercent,
-} from "../src/lib/aiDetection.ts";
+/**
+ * The prompt and the limits live here, not in `src/lib`.
+ *
+ * A Vercel Edge Function is bundled on its own and may not reference a file
+ * outside `api/`, so the shared module cannot be imported. The client keeps its
+ * own copy of the two numbers only, for the "too short to check" message; this
+ * file is the one that decides what the model is asked.
+ */
+const MIN_AI_TEXT_CHARS = 200;
+const MAX_AI_TEXT_CHARS = 12_000;
+
+const AI_SYSTEM_PROMPT = [
+  "You are an academic integrity reviewer for an Islamic-studies college in Tanzania.",
+  "You read a student's coursework and estimate what share of it was written by an AI assistant",
+  "rather than by the student.",
+  "",
+  "Judge only from the text. Signals of machine writing: uniform sentence rhythm, generic filler,",
+  "transitions that say nothing, lists that restate the question, no local examples, no personal",
+  "detail, flawless but empty formality, and sudden changes of register inside one document.",
+  "Do not punish correct formal Swahili or English: students are taught to write formally, and a",
+  "well-organised answer is not by itself machine-written. Quote-ready concrete detail, uneven",
+  "sentence length, small errors and personal examples all point to a human author.",
+  "",
+  "Answer with JSON only, no prose around it.",
+].join("\n");
+
+function aiUserPrompt(text: string): string {
+  return [
+    "Estimate the share of the text below that was written by an AI assistant.",
+    'Reply as JSON: {"ai_percent": <number 0-100>, "verdict": "<max 2 sentences in Swahili,',
+    'addressed to the student>", "signals": ["<max 3 short reasons in Swahili, max 12 words each>"]}',
+    "",
+    "TEXT:",
+    text,
+  ].join("\n");
+}
+
+function clampPercent(value: unknown): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(100, Math.max(0, Math.round(n)));
+}
 
 const ENDPOINT = "https://api.deepseek.com/chat/completions";
 const MODEL = "deepseek-chat";
