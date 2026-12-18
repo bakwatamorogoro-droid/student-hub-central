@@ -28,6 +28,15 @@ import {
 } from "@/lib/groupAssignmentApi";
 import { canonicalRegNo } from "@/lib/regNo";
 import { withTimeout } from "@/lib/withTimeout";
+import {
+  AI_DISCLAIMER,
+  AI_LEVEL_COPY,
+  MIN_AI_TEXT_CHARS,
+  type AiCheck,
+  type AiLevel,
+} from "@/lib/aiDetection";
+import { detectAi } from "@/lib/aiDetectionClient";
+import { extractDocumentText } from "@/lib/documentTextExtract";
 import { PdfPageView } from "@/components/PdfPageView";
 import { AnnotationList, AnnotationTally } from "@/components/AssignmentAnnotator";
 import { ANNOTATION_META, firstAnnotatedPage } from "@/lib/assignmentAnnotations";
@@ -66,6 +75,16 @@ import {
   Upload,
   Users,
 } from "lucide-react";
+
+/** Where the AI check stands for the file on screen. */
+type AiScanState = "idle" | "reading" | "checking" | "short" | "unavailable" | "done";
+
+/** The colour of the percentage: green reads as the student, red as the machine. */
+const AI_TONE: Record<AiLevel, string> = {
+  human: "text-emerald-600 dark:text-emerald-400",
+  mixed: "text-amber-600 dark:text-amber-400",
+  ai: "text-rose-600 dark:text-rose-400",
+};
 
 export const Route = createFileRoute("/quiz")({
   component: Page,
@@ -110,6 +129,10 @@ function Page() {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewed, setPreviewed] = useState(false);
+  /** What the AI check said about the chosen file, if it could run. */
+  const [aiCheck, setAiCheck] = useState<AiCheck | null>(null);
+  const [aiState, setAiState] = useState<AiScanState>("idle");
+  const [aiNote, setAiNote] = useState("");
   const [sending, setSending] = useState(false);
   const [existing, setExisting] = useState<GroupSubmissionRow | null>(null);
   const [checkingExisting, setCheckingExisting] = useState(false);
@@ -315,6 +338,57 @@ function Page() {
     [selected, confirmedKey, memberById, turnIndex],
   );
 
+  /**
+   * Runs the AI check as soon as a file is chosen, not at send time.
+   *
+   * The point of the check is to reach the student *before* they send: a number
+   * that appears after the work is already with the teacher cannot be acted on.
+   * Every outcome that is not a result is spelled out on the card and never
+   * blocks the send button.
+   */
+  useEffect(() => {
+    if (!file) {
+      setAiCheck(null);
+      setAiNote("");
+      setAiState("idle");
+      return;
+    }
+    let live = true;
+    setAiCheck(null);
+    setAiNote("");
+    setAiState("reading");
+    (async () => {
+      let text = "";
+      try {
+        text = await extractDocumentText(file);
+      } catch {
+        text = "";
+      }
+      if (!live) return;
+      if (text.trim().length < MIN_AI_TEXT_CHARS) {
+        setAiState("short");
+        return;
+      }
+      setAiState("checking");
+      const outcome = await detectAi(text);
+      if (!live) return;
+      if (outcome.status === "ok") {
+        setAiCheck(outcome.check);
+        setAiState("done");
+        return;
+      }
+      if (outcome.status === "short") {
+        setAiState("short");
+        return;
+      }
+      setAiNote(outcome.message);
+      setAiState("unavailable");
+    })();
+    return () => {
+      live = false;
+    };
+  }, [file]);
+
   const canSend = check.ok && !!confirmedKey && !existing && !sending && turnCheck.ok;
 
   const wizardSteps: WizardStep[] = useMemo(
@@ -383,6 +457,7 @@ function Page() {
             ? { reg_no: String(student.reg_no ?? ""), full_name: String(student.full_name ?? "") }
             : null,
           studentId: student?.id ?? null,
+          aiCheck,
         }),
         SUBMIT_TIMEOUT_MS,
         SUBMIT_TIMED_OUT,
@@ -688,6 +763,63 @@ function Page() {
                         ) : file ? (
                           <PreviewLoading />
                         ) : null}
+
+                        {file && (
+                          <div className="rounded-xl border border-border bg-muted/20 p-3">
+                            <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+                              <Sparkles className="h-3.5 w-3.5" /> Uchunguzi wa AI
+                            </div>
+                            {aiState === "reading" || aiState === "checking" ? (
+                              <p className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                {aiState === "reading"
+                                  ? "Inasoma maandishi ya kazi yako..."
+                                  : "Inachunguza kazi yako kwa AI... (sekunde chache)"}
+                              </p>
+                            ) : aiState === "short" ? (
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                Hakuna maandishi ya kutosha kuchunguzwa — labda PDF lako ni picha
+                                zilizopigwa. Unaweza kuendelea kutuma; mwalimu ataona kazi yenyewe.
+                              </p>
+                            ) : aiState === "unavailable" ? (
+                              <p className="mt-1 text-xs text-muted-foreground">
+                                {aiNote || "Uchunguzi wa AI haupatikani kwa sasa."} Unaweza
+                                kuendelea kutuma kazi yako.
+                              </p>
+                            ) : aiCheck ? (
+                              <div className="mt-1 space-y-1">
+                                <div className="flex flex-wrap items-baseline gap-x-2">
+                                  <span
+                                    className={`font-mono text-2xl font-bold ${AI_TONE[aiCheck.level]}`}
+                                  >
+                                    {aiCheck.percent}%
+                                  </span>
+                                  <span className="text-sm font-bold">
+                                    {AI_LEVEL_COPY[aiCheck.level].title}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                  {aiCheck.verdict || AI_LEVEL_COPY[aiCheck.level].body}
+                                </p>
+                                {aiCheck.level !== "human" && (
+                                  <p className="text-xs text-muted-foreground">
+                                    {AI_LEVEL_COPY[aiCheck.level].body}
+                                  </p>
+                                )}
+                                {aiCheck.signals.length > 0 && (
+                                  <ul className="list-inside list-disc space-y-0.5 text-[11px] text-muted-foreground">
+                                    {aiCheck.signals.map((line) => (
+                                      <li key={line}>{line}</li>
+                                    ))}
+                                  </ul>
+                                )}
+                                <p className="text-[11px] italic text-muted-foreground">
+                                  {AI_DISCLAIMER}
+                                </p>
+                              </div>
+                            ) : null}
+                          </div>
+                        )}
 
                         {!check.ok && (question || presenters.length || file) && (
                           <div className="space-y-1 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-muted-foreground">

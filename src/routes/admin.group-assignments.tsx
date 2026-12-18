@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { AI_DISCLAIMER, aiBadgeText, aiLevelLabel, type AiCheck } from "@/lib/aiDetection";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FilePreview } from "@/components/FilePreview";
@@ -638,6 +639,11 @@ function SubmissionCard({
                 <PenLine className="h-3 w-3" /> {sub.mark}
               </Badge>
             )}
+            {sub.aiCheck && (
+              <Badge className={`gap-1 font-mono text-white ${aiBadgeTone(sub.aiCheck)}`}>
+                <Sparkles className="h-3 w-3" /> {aiBadgeText(sub.aiCheck)}
+              </Badge>
+            )}
           </span>
         </CardTitle>
       </CardHeader>
@@ -857,6 +863,8 @@ function ReviewDialog({
                 <p className="mt-0.5">{submittedMessage(sub.submittedAt)}</p>
               </div>
 
+              <AiCheckPanel check={sub.aiCheck} />
+
               {sub.row.file_url ? (
                 <AssignmentAnnotator
                   src={sub.row.file_url}
@@ -872,103 +880,159 @@ function ReviewDialog({
               )}
             </div>
 
-          <div className="space-y-3">
-            <div>
-              <Label className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                Alama za kazi hii
-              </Label>
-              <div className="mt-1.5 flex items-center gap-2">
-                <Input
-                  value={mark}
-                  onChange={(e) => setMark(e.target.value)}
-                  placeholder="mfano 7/24"
-                  inputMode="decimal"
-                  className={`max-w-[10rem] text-lg font-bold ${
-                    showMarkError ? "border-destructive text-destructive" : ""
-                  }`}
-                  aria-label="Alama, mfano 7/24"
-                />
-                {parsed.ok && (
-                  <Badge variant="secondary" className="gap-1 font-mono">
-                    {formatMark(parsed.mark.score, parsed.mark.max)}
-                  </Badge>
-                )}
-                {parsed.ok && (
-                  <Badge className="gap-1 bg-emerald-600 text-white">
-                    {gradeLabel(markPercent(parsed.mark.score, parsed.mark.max))}
-                  </Badge>
+            <div className="space-y-3">
+              <div>
+                <Label className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                  Alama za kazi hii
+                </Label>
+                <div className="mt-1.5 flex items-center gap-2">
+                  <Input
+                    value={mark}
+                    onChange={(e) => setMark(e.target.value)}
+                    placeholder="mfano 7/24"
+                    inputMode="decimal"
+                    className={`max-w-[10rem] text-lg font-bold ${
+                      showMarkError ? "border-destructive text-destructive" : ""
+                    }`}
+                    aria-label="Alama, mfano 7/24"
+                  />
+                  {parsed.ok && (
+                    <Badge variant="secondary" className="gap-1 font-mono">
+                      {formatMark(parsed.mark.score, parsed.mark.max)}
+                    </Badge>
+                  )}
+                  {parsed.ok && (
+                    <Badge className="gap-1 bg-emerald-600 text-white">
+                      {gradeLabel(markPercent(parsed.mark.score, parsed.mark.max))}
+                    </Badge>
+                  )}
+                </div>
+                {showMarkError ? (
+                  <p className="mt-1 text-xs font-medium text-destructive">
+                    {(parsed as { ok: false; error: string }).error}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    Andika kama mwalimu anaandika: 7/24, au 18/20. Ukiacha wazi, hakuna alama.
+                  </p>
                 )}
               </div>
-              {showMarkError ? (
-                <p className="mt-1 text-xs font-medium text-destructive">
-                  {(parsed as { ok: false; error: string }).error}
-                </p>
-              ) : (
-                <p className="mt-1 text-[11px] text-muted-foreground">
-                  Andika kama mwalimu anaandika: 7/24, au 18/20. Ukiacha wazi, hakuna alama.
-                </p>
-              )}
-            </div>
 
-            {others.length > 0 && (
-              <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/5 p-3">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 h-4 w-4 accent-rose-600"
-                  checked={spread}
-                  onChange={(e) => setSpread(e.target.checked)}
+              {others.length > 0 && (
+                <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/5 p-3">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 h-4 w-4 accent-rose-600"
+                    checked={spread}
+                    onChange={(e) => setSpread(e.target.checked)}
+                  />
+                  <span className="text-xs">
+                    <span className="block font-bold text-rose-700 dark:text-rose-300">
+                      Sambaza alama hii kwa magroup mengine yote
+                    </span>
+                    <span className="text-muted-foreground">
+                      Alama pekee inasambaa, si jibu wala sahihi. Magroup {others.length} yatapokea{" "}
+                      {parsed.ok
+                        ? formatMark(parsed.mark.score, parsed.mark.max)
+                        : "alama uliyoweka"}
+                      .
+                    </span>
+                  </span>
+                </label>
+              )}
+
+              <div>
+                <Label className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
+                  Jibu lako kwa group
+                </Label>
+                <Textarea
+                  rows={6}
+                  className="mt-1.5"
+                  value={answer}
+                  onChange={(e) => setAnswer(e.target.value)}
+                  placeholder="Andika jibu, maelekezo au alama zenu hapa..."
                 />
-                <span className="text-xs">
-                  <span className="block font-bold text-rose-700 dark:text-rose-300">
-                    Sambaza alama hii kwa magroup mengine yote
-                  </span>
-                  <span className="text-muted-foreground">
-                    Alama pekee inasambaa, si jibu wala sahihi. Magroup {others.length} yatapokea{" "}
-                    {parsed.ok ? formatMark(parsed.mark.score, parsed.mark.max) : "alama uliyoweka"}
-                    .
-                  </span>
-                </span>
-              </label>
-            )}
+              </div>
 
-            <div>
-              <Label className="text-xs font-bold uppercase tracking-wide text-muted-foreground">
-                Jibu lako kwa group
-              </Label>
-              <Textarea
-                rows={6}
-                className="mt-1.5"
-                value={answer}
-                onChange={(e) => setAnswer(e.target.value)}
-                placeholder="Andika jibu, maelekezo au alama zenu hapa..."
-              />
-            </div>
+              <SignaturePad ref={padRef} label="Peni ya mfumo — sahihi ya jibu (nyekundu)" />
 
-            <SignaturePad ref={padRef} label="Peni ya mfumo — sahihi ya jibu (nyekundu)" />
+              <Button className="w-full font-bold" disabled={saving} onClick={save}>
+                {saving ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="mr-2 h-4 w-4" />
+                )}
+                {saving ? "Inatuma..." : "Tuma Jibu na Alama"}
+              </Button>
 
-            <Button className="w-full font-bold" disabled={saving} onClick={save}>
-              {saving ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <Send className="mr-2 h-4 w-4" />
+              {sub.answered && (
+                <p className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Jibu la awali lilikuwa: {sub.answer}
+                  {sub.mark ? ` · Alama: ${sub.mark}` : ""}
+                </p>
               )}
-              {saving ? "Inatuma..." : "Tuma Jibu na Alama"}
-            </Button>
-
-            {sub.answered && (
-              <p className="flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="h-3.5 w-3.5" /> Jibu la awali lilikuwa: {sub.answer}
-                {sub.mark ? ` · Alama: ${sub.mark}` : ""}
+              <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+                <PenLine className="h-3 w-3" /> Sahihi na alama zinaonekana kwa group pamoja na jibu
+                lako.
               </p>
-            )}
-            <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
-              <PenLine className="h-3 w-3" /> Sahihi na alama zinaonekana kwa group pamoja na jibu
-              lako.
-            </p>
-          </div>
+            </div>
           </div>
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The colour of an AI badge: green reads as the student, red as the machine. */
+function aiBadgeTone(check: AiCheck): string {
+  if (check.level === "ai") return "bg-rose-600";
+  if (check.level === "mixed") return "bg-amber-600";
+  return "bg-emerald-600";
+}
+
+/**
+ * What the AI check said when the group sent the work.
+ *
+ * Shown next to the file, before the teacher marks it: the point is that the
+ * teacher reads the same number the student saw, and can ask about it. It is
+ * labelled as an estimate, because that is what it is.
+ */
+function AiCheckPanel({ check }: { check: AiCheck | null }) {
+  if (!check) {
+    return (
+      <div className="rounded-xl border border-dashed border-border p-3 text-[11px] text-muted-foreground">
+        Group hili halikuchunguzwa kwa AI wakati wa kutuma.
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-border bg-muted/30 p-3 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wide text-muted-foreground">
+          <Sparkles className="h-3 w-3" /> Uchunguzi wa AI
+        </span>
+        <span
+          className={`font-mono text-xl font-bold ${
+            check.level === "ai"
+              ? "text-rose-600 dark:text-rose-400"
+              : check.level === "mixed"
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-emerald-600 dark:text-emerald-400"
+          }`}
+        >
+          {check.percent}%
+        </span>
+      </div>
+      <p className="mt-1 font-semibold">{aiLevelLabel(check.level)}</p>
+      {check.verdict && <p className="mt-0.5 text-xs text-muted-foreground">{check.verdict}</p>}
+      {check.signals.length > 0 && (
+        <ul className="mt-1 list-inside list-disc space-y-0.5 text-[11px] text-muted-foreground">
+          {check.signals.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-1 text-[11px] italic text-muted-foreground">{AI_DISCLAIMER}</p>
+    </div>
   );
 }

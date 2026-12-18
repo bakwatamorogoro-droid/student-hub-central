@@ -24,6 +24,7 @@
 import { formatMark } from "./assignmentMarks.ts";
 import { parseAnnotations, type Annotation } from "./assignmentAnnotations.ts";
 import { formatSize, MAX_DOCUMENT_BYTES } from "./uploadLimits.ts";
+import { aiLevelFor, type AiCheck } from "./aiDetection.ts";
 import {
   DEFAULT_ASSIGNMENT_KIND,
   normalizeAssignmentKind,
@@ -107,6 +108,15 @@ export type GroupEnvelope = {
    * a prompt.
    */
   annotations?: Annotation[];
+  /**
+   * How much of the work read as machine-written, measured by DeepSeek before
+   * the group sent it.
+   *
+   * Stored with the submission rather than fetched later, because the teacher
+   * should see what the student saw: a check re-run weeks afterwards would be a
+   * different number and could not be compared with the warning that was shown.
+   */
+  ai_check?: AiCheck;
 };
 
 /**
@@ -193,6 +203,20 @@ export function parseEnvelope(raw: string | null | undefined): GroupEnvelope | n
     if (parsed.annotations != null) {
       const list = parseAnnotations(parsed.annotations);
       if (list.length) env.annotations = list;
+    }
+    // Re-validated like the annotations: the percentage must be a real number
+    // between 0 and 100 before any page shows it to a teacher.
+    if (parsed.ai_check && Number.isFinite(Number(parsed.ai_check.percent))) {
+      const raw = parsed.ai_check;
+      const percent = Math.min(100, Math.max(0, Math.round(Number(raw.percent))));
+      env.ai_check = {
+        percent,
+        level: aiLevelFor(percent),
+        verdict: String(raw.verdict ?? ""),
+        signals: Array.isArray(raw.signals) ? raw.signals.map((x) => String(x)).slice(0, 3) : [],
+        checked_at: String(raw.checked_at ?? ""),
+        ...(raw.model ? { model: String(raw.model) } : {}),
+      };
     }
     return env;
   } catch {
@@ -345,6 +369,8 @@ export type GroupSubmission = {
   markMax: number | null;
   /** The teacher's ticks, notes and errors, per page. */
   annotations: Annotation[];
+  /** What the AI check said when the group sent the work, if it ran. */
+  aiCheck: AiCheck | null;
 };
 
 /** Reads one row back into the shape the screens use. */
@@ -373,6 +399,7 @@ export function toGroupSubmission(row: GroupSubmissionRow): GroupSubmission {
     answered: isAnswered(row),
     mark: formatMark(score, max),
     annotations: env?.annotations ?? [],
+    aiCheck: env?.ai_check ?? null,
     markScore: score,
     markMax: max,
   };

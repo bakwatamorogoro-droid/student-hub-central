@@ -19,6 +19,7 @@ import { canonicalRegNo } from "@/lib/regNo";
 import type { AssignmentKind } from "@/lib/assignmentKind";
 import { uploadContentType } from "@/lib/uploadContentType";
 import { prepareUpload } from "@/lib/uploadGuard";
+import type { AiCheck } from "@/lib/aiDetection";
 
 /**
  * The Supabase half of the group assignment feature.
@@ -133,6 +134,11 @@ export type SubmitGroupInput = {
   submittedBy?: EnvelopePerson | null;
   /** The submitter's id, so the row joins back to `students`. */
   studentId?: string | null;
+  /**
+   * What the AI check said on the student's screen, stored with the work so the
+   * teacher reads the same number the student was shown.
+   */
+  aiCheck?: AiCheck | null;
 };
 
 export type SubmitGroupResult =
@@ -184,6 +190,7 @@ export async function submitGroupAssignment(input: SubmitGroupInput): Promise<Su
   };
   if (input.presenterRegs?.length) envelope.presenter_regs = input.presenterRegs;
   if (input.submittedBy) envelope.submitted_by = input.submittedBy;
+  if (input.aiCheck) envelope.ai_check = input.aiCheck;
 
   const insert: Database["public"]["Tables"]["pdf_submissions"]["Insert"] = {
     reg_no: groupKey(input.key),

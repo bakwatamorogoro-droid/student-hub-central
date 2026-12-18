@@ -526,3 +526,41 @@ test("a row written before presenter numbers existed still holds the sender's tu
   const index = indexSubmissionsByRegNo(rows as never, canonicalRegNo);
   assert.equal(index.has(canonicalRegNo("MUM2025-04-99999")), true);
 });
+
+test("the AI check travels with the submission and comes back intact", () => {
+  const raw = JSON.stringify({
+    kind: "group_assignment",
+    semina: "SEMINA 3",
+    gender: "MWANAUME",
+    group: "GROUP 5",
+    presenters: ["Ali"],
+    question: "Umuhimu wa elimu",
+    ai_check: {
+      percent: 78.4,
+      level: "human",
+      verdict: "Kazi inaonekana kufanywa na AI.",
+      signals: ["Mistari inafanana", "Hakuna mifano"],
+      checked_at: "2026-12-04T10:00:00.000Z",
+      model: "deepseek-chat",
+    },
+  });
+  const env = parseEnvelope(raw);
+  assert.ok(env?.ai_check);
+  // The stored level is recomputed from the number, so a tampered level cannot
+  // make 78% read as "human" on the teacher's screen.
+  assert.equal(env?.ai_check?.percent, 78);
+  assert.equal(env?.ai_check?.level, "ai");
+  assert.equal(env?.ai_check?.signals.length, 2);
+});
+
+test("a submission without an AI check stays without one", () => {
+  const raw = JSON.stringify({
+    kind: "group_assignment",
+    semina: "SEMINA 3",
+    gender: "MWANAUME",
+    group: "GROUP 5",
+    presenters: ["Ali"],
+    question: "Umuhimu wa elimu",
+  });
+  assert.equal(parseEnvelope(raw)?.ai_check, undefined);
+});
