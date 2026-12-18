@@ -40,7 +40,6 @@ import {
   formatBytes,
   groupLabel,
   indexSubmissionsByRegNo,
-  previewKindFor,
   submittedMessage,
   toGroupSubmission,
   type GroupKey,
@@ -430,8 +429,6 @@ function Page() {
     toast.success(t("ga_sent_title"));
   };
 
-  const previewKind = previewKindFor(file?.name);
-
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5">
       <SiteHeader />
@@ -668,19 +665,14 @@ function Page() {
                                 <Badge variant="outline">{t("ga_preview_first")}</Badge>
                               )}
                             </div>
-                            {previewKind === "pdf" ? (
-                              <FilePreview
-                                src={previewUrl}
-                                fileName={file.name}
-                                onLoaded={() => setPreviewed(true)}
-                              />
-                            ) : (
-                              <FilePreview src={previewUrl} fileName={file.name} />
-                            )}
-                            {/* Also offered for PDFs: `onLoaded` fires only when
-                                the pages actually render, so a document the
-                                viewer cannot draw would otherwise leave the send
-                                button disabled with no way forward. */}
+                            <FilePreview
+                              src={previewUrl}
+                              fileName={file.name}
+                              onLoaded={() => setPreviewed(true)}
+                            />
+                            {/* A fallback for a document the viewer cannot draw:
+                                without it the send button stays disabled with no
+                                way forward. PDF and Word both report success. */}
                             {!previewed && (
                               <Button
                                 type="button"

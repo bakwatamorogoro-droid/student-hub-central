@@ -23,6 +23,12 @@ test("an inline event handler never survives", () => {
   assert.equal(clean.includes("steal"), false);
 });
 
+test("a picture Word inlined as a data URL is kept, so the page is not blank", () => {
+  const src = "data:image/png;base64,iVBORw0KGgo=";
+  const clean = sanitizeDocumentHtml(`<p>Kazi</p><p><img src="${src}" alt="" /></p>`);
+  assert.match(clean, /<img src="data:image\/png;base64,iVBORw0KGgo="/);
+});
+
 test("an iframe, a style block and a form are dropped whole", () => {
   const clean = sanitizeDocumentHtml(
     '<style>p{color:red}</style><iframe src="https://evil.example"></iframe><form><input></form><p>Ndani</p>',
