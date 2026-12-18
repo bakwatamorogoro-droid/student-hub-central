@@ -27,6 +27,7 @@ import {
   submitGroupAssignment,
 } from "@/lib/groupAssignmentApi";
 import { canonicalRegNo } from "@/lib/regNo";
+import { withTimeout } from "@/lib/withTimeout";
 import { PdfPageView } from "@/components/PdfPageView";
 import { AnnotationList, AnnotationTally } from "@/components/AssignmentAnnotator";
 import { ANNOTATION_META, firstAnnotatedPage } from "@/lib/assignmentAnnotations";
@@ -81,6 +82,15 @@ export const Route = createFileRoute("/quiz")({
     ],
   }),
 });
+
+/**
+ * How long a group's send may take before the screen stops waiting.
+ *
+ * 15MB over a slow phone network is minutes of upload; below that the student
+ * would rather be told to move somewhere with wifi than watch a spinner.
+ */
+const SUBMIT_TIMEOUT_MS = 180_000;
+const SUBMIT_TIMED_OUT = "submit timed out";
 
 function Page() {
   const { t } = useI18n();
@@ -359,29 +369,41 @@ function Page() {
     setSending(true);
     let res: Awaited<ReturnType<typeof submitGroupAssignment>>;
     try {
-      res = await submitGroupAssignment({
-        key: confirmedKey,
-        question,
-        kind: assignmentKind,
-        presenters,
-        presenterRegs: members
-          .filter((m) => selected.has(m.id))
-          .map((m) => String(m.reg_no ?? ""))
-          .filter(Boolean),
-        file,
-        submittedBy: student
-          ? { reg_no: String(student.reg_no ?? ""), full_name: String(student.full_name ?? "") }
-          : null,
-        studentId: student?.id ?? null,
-      });
+      res = await withTimeout(
+        submitGroupAssignment({
+          key: confirmedKey,
+          question,
+          kind: assignmentKind,
+          presenters,
+          presenterRegs: members
+            .filter((m) => selected.has(m.id))
+            .map((m) => String(m.reg_no ?? ""))
+            .filter(Boolean),
+          file,
+          submittedBy: student
+            ? { reg_no: String(student.reg_no ?? ""), full_name: String(student.full_name ?? "") }
+            : null,
+          studentId: student?.id ?? null,
+        }),
+        SUBMIT_TIMEOUT_MS,
+        SUBMIT_TIMED_OUT,
+      );
     } catch (e) {
       // Without this the upload spinner never stops: a network drop, a storage
       // rejection or a quota error throws, and the button spins forever with no
       // word to the student about what went wrong.
       setSending(false);
+      const message = e instanceof Error ? e.message : "";
+      if (message === SUBMIT_TIMED_OUT) {
+        toast.error(
+          "Kutuma kumekwama kwa muda mrefu — faili inaweza kuwa kubwa au intaneti ni dhaifu. " +
+            "Jaribu tena mahali penye wifi; kama imeshindikana mara mbili, mwone msimamizi.",
+        );
+        return;
+      }
       toast.error(
-        e instanceof Error && e.message
-          ? `Imeshindikana kutuma: ${e.message}`
+        message
+          ? `Imeshindikana kutuma: ${message}`
           : "Imeshindikana kutuma kazi. Angalia intaneti yako kisha ujaribu tena.",
       );
       return;
@@ -614,7 +636,9 @@ function Page() {
                                 return;
                               }
                               if (f.size > MAX_GROUP_FILE_BYTES) {
-                                toast.error(`Faili ni ${formatBytes(f.size)} — kikomo ni 2MB.`);
+                                toast.error(
+                                  `Faili ni ${formatBytes(f.size)} — kikomo ni ${formatBytes(MAX_GROUP_FILE_BYTES)}.`,
+                                );
                                 e.target.value = "";
                                 return;
                               }
@@ -651,18 +675,22 @@ function Page() {
                                 onLoaded={() => setPreviewed(true)}
                               />
                             ) : (
-                              <>
-                                <FilePreview src={previewUrl} fileName={file.name} />
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  className="gap-1"
-                                  onClick={() => setPreviewed(true)}
-                                >
-                                  <CheckCircle2 className="h-3.5 w-3.5" /> {t("ga_previewed")}
-                                </Button>
-                              </>
+                              <FilePreview src={previewUrl} fileName={file.name} />
+                            )}
+                            {/* Also offered for PDFs: `onLoaded` fires only when
+                                the pages actually render, so a document the
+                                viewer cannot draw would otherwise leave the send
+                                button disabled with no way forward. */}
+                            {!previewed && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="gap-1"
+                                onClick={() => setPreviewed(true)}
+                              >
+                                <CheckCircle2 className="h-3.5 w-3.5" /> {t("ga_previewed")}
+                              </Button>
                             )}
                           </>
                         ) : file ? (
@@ -700,6 +728,13 @@ function Page() {
                           nextDisabled={!canSend}
                           busy={sending}
                         />
+
+                        {sending && (
+                          <p className="text-center text-xs text-muted-foreground">
+                            {t("ga_submitting")} {file ? `(${formatBytes(file.size)})` : ""} —
+                            usifunge ukurasa huu.
+                          </p>
+                        )}
 
                         <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
                           <Lock className="h-3 w-3" /> {t("ga_already")}

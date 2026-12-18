@@ -85,16 +85,20 @@ test("only PDF and Word are accepted, by name or by type", () => {
   assert.equal(assignmentFileKind({ name: "kazi", type: "text/plain" }), null);
 });
 
-test("a file over 2MB is refused with its real size in the message", () => {
+test("a file over the limit is refused with its real size in the message", () => {
   const verdict = validateAssignmentFile({
     name: "kazi.pdf",
     size: MAX_GROUP_FILE_BYTES + 1024 * 1024,
   });
   assert.equal(verdict.ok, false);
-  assert.match((verdict as { error: string }).error, /3\.0MB/);
+  assert.match((verdict as { error: string }).error, /16 MB/);
 });
 
-test("a 2MB file is allowed exactly, and an empty one is not", () => {
+test("the group limit follows the shared document limit rather than its own number", () => {
+  assert.equal(MAX_GROUP_FILE_BYTES, 15 * 1024 * 1024);
+});
+
+test("a file exactly at the limit is allowed, and an empty one is not", () => {
   assert.equal(validateAssignmentFile({ name: "kazi.pdf", size: MAX_GROUP_FILE_BYTES }).ok, true);
   assert.equal(validateAssignmentFile({ name: "kazi.pdf", size: 0 }).ok, false);
 });
@@ -111,14 +115,14 @@ test("submit needs presenters, a question, a file, and a preview", () => {
     missing: [
       "Chagua angalau mwanachama mmoja aliyepresent.",
       "Andika swali la kazi yenu.",
-      "Pakia faili la kazi (PDF au Word, hadi 2MB).",
+      "Pakia faili la kazi (PDF au Word, hadi 15 MB).",
     ],
   });
   assert.deepEqual(
     canSubmit({ question: "Swali", presenters: ["A"], file: null, previewed: false }),
     {
       ok: false,
-      missing: ["Pakia faili la kazi (PDF au Word, hadi 2MB)."],
+      missing: ["Pakia faili la kazi (PDF au Word, hadi 15 MB)."],
     },
   );
   // Everything filled in but never previewed: still refused.

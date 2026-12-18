@@ -35,6 +35,24 @@ import { prepareUpload } from "@/lib/uploadGuard";
 
 const BUCKET = "exam-media";
 
+/**
+ * Storage answers in English and in terms of objects and buckets; a student on
+ * a phone needs one sentence telling them what to do next.
+ */
+function uploadErrorMessage(error: { message?: string }): string {
+  const message = error.message ?? "";
+  if (/exceeded the maximum allowed size/i.test(message)) {
+    return "Faili ni kubwa mno kwa server. Punguza hadi 15MB au chini kisha ujaribu tena.";
+  }
+  if (/failed to fetch|networkerror|network request failed/i.test(message)) {
+    return "Intaneti imekatika wakati wa kutuma faili. Angalia connection kisha ujaribu tena.";
+  }
+  if (/row-level security/i.test(message)) {
+    return "Server haikubali kupakia faili kwa sasa. Mwone msimamizi — si kosa lako.";
+  }
+  return message || "Imeshindikana kupakia faili. Jaribu tena.";
+}
+
 /** Every group row, newest first. The screens sort them for reading. */
 export async function loadGroupSubmissionRows(): Promise<GroupSubmissionRow[]> {
   const { data, error } = await supabase
@@ -149,7 +167,7 @@ export async function submitGroupAssignment(input: SubmitGroupInput): Promise<Su
   const { error: upErr } = await supabase.storage
     .from(BUCKET)
     .upload(path, file, { contentType: uploadContentType(file) });
-  if (upErr) return { ok: false, error: upErr.message };
+  if (upErr) return { ok: false, error: uploadErrorMessage(upErr) };
   const { data: pub } = supabase.storage.from(BUCKET).getPublicUrl(path);
 
   const envelope: GroupEnvelope = {

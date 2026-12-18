@@ -23,6 +23,7 @@
 
 import { formatMark } from "./assignmentMarks.ts";
 import { parseAnnotations, type Annotation } from "./assignmentAnnotations.ts";
+import { formatSize, MAX_DOCUMENT_BYTES } from "./uploadLimits.ts";
 import {
   DEFAULT_ASSIGNMENT_KIND,
   normalizeAssignmentKind,
@@ -31,8 +32,15 @@ import {
 
 export const GROUP_SUBMISSION_STATUS = "group_submitted";
 
-/** 2MB, as the owner asked. */
-export const MAX_GROUP_FILE_BYTES = 2 * 1024 * 1024;
+/**
+ * The same 15MB ceiling as every other document upload.
+ *
+ * It was 2MB, and groups with a scanned PDF could not get past the file picker:
+ * the button stayed disabled and the page said nothing about what to do. The
+ * bucket already accepts 15MB, so the app now agrees with it instead of being
+ * stricter than the thing it uploads to.
+ */
+export const MAX_GROUP_FILE_BYTES = MAX_DOCUMENT_BYTES;
 
 export const GROUP_FILE_ACCEPT =
   ".pdf,.doc,.docx,application/pdf,application/msword," +
@@ -218,8 +226,10 @@ export function validateAssignmentFile(file: {
     return { ok: false, error: "Tumia PDF au Word tu (.pdf, .doc, .docx)." };
   }
   if (file.size > MAX_GROUP_FILE_BYTES) {
-    const mb = (file.size / (1024 * 1024)).toFixed(1);
-    return { ok: false, error: `Faili ni ${mb}MB — kikomo ni 2MB.` };
+    return {
+      ok: false,
+      error: `Faili ni ${formatSize(file.size)} — kikomo ni ${formatSize(MAX_GROUP_FILE_BYTES)}.`,
+    };
   }
   if (file.size <= 0) return { ok: false, error: "Faili hili halina maudhui." };
   return { ok: true, kind };
@@ -256,7 +266,7 @@ export function canSubmit(input: {
   if (!input.presenters.length) missing.push("Chagua angalau mwanachama mmoja aliyepresent.");
   if (!String(input.question ?? "").trim()) missing.push("Andika swali la kazi yenu.");
   if (!input.file) {
-    missing.push("Pakia faili la kazi (PDF au Word, hadi 2MB).");
+    missing.push(`Pakia faili la kazi (PDF au Word, hadi ${formatSize(MAX_GROUP_FILE_BYTES)}).`);
   } else {
     const verdict = validateAssignmentFile(input.file);
     if (!verdict.ok) missing.push(verdict.error);

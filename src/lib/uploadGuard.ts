@@ -10,6 +10,10 @@
 
 import { supabase } from "@/integrations/supabase/client";
 import { MAX_IMAGE_BYTES, budgetProblem, isImageUpload, sizeProblem } from "./uploadLimits";
+import { withTimeout } from "./withTimeout";
+
+/** How long the budget read may take before the check is skipped. */
+const USAGE_TIMEOUT_MS = 12_000;
 
 export interface StorageUsage {
   month_bytes: number;
@@ -22,9 +26,22 @@ export type PreparedUpload =
 
 /** What the bucket holds this month, or null when the database cannot say. */
 export async function storageUsage(): Promise<StorageUsage | null> {
-  const { data, error } = await supabase.rpc("storage_usage" as never);
-  if (error || !data) return null;
-  const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+  let payload: unknown;
+  try {
+    // A slow count must not hold up the upload: the per-file limit is the
+    // guarantee, and the budget check is the extra. Ten seconds of silence on a
+    // phone is already longer than a student will wait.
+    const result = await withTimeout(
+      supabase.rpc("storage_usage" as never),
+      USAGE_TIMEOUT_MS,
+      "storage_usage timed out",
+    );
+    if (result.error) return null;
+    payload = result.data;
+  } catch {
+    return null;
+  }
+  const row = (Array.isArray(payload) ? payload[0] : payload) as Record<string, unknown> | null;
   if (!row) return null;
   return {
     month_bytes: Number(row.month_bytes ?? 0),

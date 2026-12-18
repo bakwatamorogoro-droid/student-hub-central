@@ -77,8 +77,8 @@ const dict: Record<string, { sw: string; en: string }> = {
   // --- group assignment ("Kazi za Kufanya") --------------------------------
   ga_title: { sw: "Kazi za Kufanya — ya Group", en: "Assignment — Group work" },
   ga_sub: {
-    sw: "Chagua semina na group lenu, chagueni mliopresent, andika swali lenu, pakieni kazi (PDF au Word hadi 2MB), preview, kisha tuma. Mtatuma mara moja tu.",
-    en: "Pick your seminar and group, choose who presented, write your question, upload the work (PDF or Word up to 2MB), preview, then send. You send once.",
+    sw: "Chagua semina na group lenu, chagueni mliopresent, andika swali lenu, pakieni kazi (PDF au Word hadi 15MB), preview, kisha tuma. Mtatuma mara moja tu.",
+    en: "Pick your seminar and group, choose who presented, write your question, upload the work (PDF or Word up to 15MB), preview, then send. You send once.",
   },
   ga_pick_title: { sw: "Hatua 1 — Chagua Group Lenu", en: "Step 1 — Pick your group" },
   ga_semina: { sw: "Semina", en: "Seminar" },
@@ -117,8 +117,8 @@ const dict: Record<string, { sw: string; en: string }> = {
   },
   ga_step4_title: { sw: "Pakia faili la kazi", en: "Upload the work file" },
   ga_file_hint: {
-    sw: "PDF au Word tu. Ukubwa usiozidi 2MB.",
-    en: "PDF or Word only. No more than 2MB.",
+    sw: "PDF au Word tu. Ukubwa usiozidi 15MB.",
+    en: "PDF or Word only. No more than 15MB.",
   },
   ga_choose_file: { sw: "Chagua faili", en: "Choose file" },
   ga_preview: { sw: "Preview", en: "Preview" },
