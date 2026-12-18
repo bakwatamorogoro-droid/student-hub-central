@@ -3150,3 +3150,16 @@ it at the quota:
   web client); `latest` pairs. Do not "pin for safety" without re-testing pairing.
 - `/root/qrserver.py` (systemd `wa-qr`, port 8095) renders a self-refreshing QR page for pairing and
   stops serving the QR the moment the instance reports `open`, because the QR is a login credential.
+
+### Storage rules are per project, not per bucket
+
+`exam-media` exists on the new Supabase project with its files and its 15 MB `file_size_limit`, but
+`storage.objects` had RLS enabled and **no policies**: the policies lived on the old project and did
+not travel with the data. Every browser upload was refused with `new row violates row-level security
+policy`, which is what made "Tuma Kazi" on `/quiz` look stuck — the row was never the problem.
+
+`supabase/migrations/20261216120000_storage_objects_policies.sql` adds read/insert/update for
+`bucket_id = 'exam-media'`. There is deliberately no delete policy: nothing in the app deletes a
+file, and an anonymous delete would let anyone empty the bucket. When a bucket looks fine in the
+dashboard but uploads fail, check `select * from pg_policies where schemaname = 'storage'` before
+suspecting the client.
