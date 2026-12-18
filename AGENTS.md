@@ -3163,3 +3163,24 @@ policy`, which is what made "Tuma Kazi" on `/quiz` look stuck — the row was ne
 file, and an anonymous delete would let anyone empty the bucket. When a bucket looks fine in the
 dashboard but uploads fail, check `select * from pg_policies where schemaname = 'storage'` before
 suspecting the client.
+
+### The AI check on a group's work
+
+`/quiz` runs a DeepSeek check on the chosen file before the group can send it, and the number is
+stored with the submission so the teacher reads the same one the student saw.
+
+- `api/detect-ai.ts` is the only caller of DeepSeek. It needs `DEEPSEEK_API_KEY` in the Vercel
+  environment (set for production, preview and development); without it the endpoint answers
+  `503 not_configured` and the page says the check is unavailable — a submission is never blocked.
+- **An Edge Function may not import from `src/`.** Vercel rejected the first deploy with
+  `referencing unsupported modules: ../src/lib/aiDetection.ts`. The prompt, the two length limits
+  and `clampPercent` therefore live inside `api/detect-ai.ts`; `src/lib/aiDetection.ts` holds the
+  same numbers for the client-side "too short to check" message. Change both when changing one.
+- Text for the model comes from `src/lib/documentTextExtract.ts` (pdfjs for PDF, mammoth for
+  `.docx`). A scanned PDF has no text layer and reports "no text to check" instead of sending an
+  empty document.
+- The level is recomputed from the percentage on read (`aiLevelFor`), so a tampered `level` in the
+  stored envelope cannot make 78% read as "human" on the teacher's screen.
+- Measured behaviour: a clearly AI-shaped Swahili answer scored 78%, a first-person account with
+  names, places and measurements scored 5%, and anything under 200 characters is refused before a
+  call is made.
